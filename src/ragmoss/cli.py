@@ -138,10 +138,6 @@ def _serve(args: argparse.Namespace) -> int:
             "transport": "http",
             "host": settings.host,
             "port": settings.port,
-            # MCP request body limit (the SDK default is 4 MB, too
-            # small for large JSON payloads), so allow double the raw
-            # file limit.
-            "max_request_body_size": int(settings.max_doc_bytes * 2),
         }
         if settings.tls_cert and settings.tls_key:
             run_kwargs["uvicorn_config"] = {
