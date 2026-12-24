@@ -123,6 +123,7 @@ document.getElementById('issueBtn').addEventListener('click', () => document.get
 document.getElementById('pwBtn').addEventListener('click', () => document.getElementById('pwDialog').showModal());
 document.getElementById('delBtn').addEventListener('click', () => document.getElementById('delDialog').showModal());
 document.getElementById('issueForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
+  if ([...f.getAll('scopes')].length === 0) { alert('Select at least one scope'); return; }
   const d = await api('/ui/api/tokens', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({label: f.get('label'), scopes: [...f.getAll('scopes')]})});
   closeDialog('issueDialog'); currentToken = d.token;
   const el = document.getElementById('tokenValue'); el.type = 'password'; el.value = d.token;
@@ -314,6 +315,8 @@ def register_web_routes(
             return _error(RagError("login required"), status=401)
         payload = await request.json()
         scopes = payload["scopes"] if "scopes" in payload else list(ALL_SCOPES)
+        if not scopes:
+            return _error(RagError("select at least one scope"), status=400)
         if not set(scopes) <= set(ALL_SCOPES):
             return _error(RagError("unknown scope"), status=400)
         token = RagService.generate_token()
