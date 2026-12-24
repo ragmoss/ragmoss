@@ -20,62 +20,68 @@ from .errors import RagError
 from .passwords import ALL_SCOPES, hash_password, verify_password
 from .service import RagService
 
+_CSS = """
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#22d3ee;--danger:#f43f5e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0f172a,#111827);color:var(--text);min-height:100vh}
+.wrap{max-width:820px;margin:0 auto;padding:32px 20px 60px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;animation:fade .4s ease}
+.brand svg{width:40px;height:40px}.brand h1{font-size:22px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;animation:fade .35s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:15px;margin:0 0 14px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+button{cursor:pointer;border:1px solid var(--line);background:#0ea5a4;color:#06202b;font-weight:600;padding:10px 16px;border-radius:10px;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(34,211,238,.25)}
+button.ghost{background:transparent;color:var(--text)}
+button.danger{background:var(--danger);color:#fff}
+input{width:100%;padding:10px 12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--line);background:#0b1220;color:var(--text)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:12px;text-transform:uppercase}
+code{font-family:ui-monospace,monospace;background:#0b1220;padding:2px 6px;border-radius:6px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:24px;max-width:440px;width:92%}
+dialog::backdrop{background:rgba(2,6,23,.7);backdrop-filter:blur(2px)}
+dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.checks label{display:block;margin:8px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.muted{color:var(--muted)}
+</style>
+"""
+
+_LOGO = '<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" rx="14" fill="#0f172a"/><rect x="12" y="14" width="30" height="6" rx="3" fill="#22d3ee"/><rect x="12" y="25" width="22" height="6" rx="3" fill="#38bdf8"/><rect x="12" y="36" width="14" height="6" rx="3" fill="#7dd3fc"/><circle cx="44" cy="42" r="9" fill="none" stroke="#22d3ee" stroke-width="4"/><line x1="51" y1="49" x2="58" y2="56" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/></svg>'
+
 _USER_HTML = """
 <!doctype html><meta charset="utf-8"><title>Ragmoss</title>
-<h1>Ragmoss</h1>
-<section id="login"><h2>Login</h2>
+""" + _CSS + """
+<div class="wrap">
+<div class="brand">""" + _LOGO + """<h1>Ragmoss</h1></div>
+<section id="login" class="card"><h2>Login</h2>
 <form id="loginForm"><label>Username <input name="username"></label>
 <label>Password <input name="password" type="password"></label>
-<button>Login</button></form></section>
+<button type="submit">Login</button></form></section>
 <section id="app" hidden>
-<h2>Your tokens</h2>
-<ul id="tokens"></ul>
-<form id="issueForm"><fieldset><legend>Scopes</legend>
-</fieldset>
-"""
-_ADMIN_HTML = """
-<!doctype html><meta charset="utf-8"><title>Ragmoss admin</title>
-<h1>Ragmoss admin</h1>
-<section id="login"><h2>Admin login</h2>
-<form id="loginForm"><label>Admin token <input name="token" type="password"></label>
-<button>Login</button></form></section>
-<section id="app" hidden>
-<h2>Users</h2><ul id="users"></ul>
-<form id="createForm"><label>Username <input name="username"></label>
-<label>Password hash <input name="password_hash"></label>
-<label>Password (bootstrap only) <input name="password" type="password"></label>
-<button>Create user</button></form>
-</section>
-<script>
-async function api(path, opts={}) {
-  const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
-  const data = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(data.detail || r.statusText);
-  return data;
-}
-</script>
-"""
-
-
-def _user_html() -> str:
-    """User Html."""
-    checkboxes = "".join(
-        f'<label><input type="checkbox" name="scopes" value="{s}"> {s}</label><br>'
-        for s in ALL_SCOPES
-    )
-    return (
-        _USER_HTML.replace(
-            "</fieldset>",
-            checkboxes
-            + '</fieldset><label>Label <input name="label"></label><button>Issue token</button></form>',
-        )
-        + """
-<h2>Change password</h2>
+<div class="card"><h2>My tokens</h2><div id="tokens"></div>
+<button id="issueBtn">+ Issue token</button></div>
+<div class="card row">
+<button id="pwBtn" class="ghost">Change password</button>
+<button id="delBtn" class="danger">Delete account</button>
+</div></section>
+<dialog id="issueDialog"><h2>Issue token</h2>
+<form id="issueForm"><div class="checks">
+""" + "".join(
+    f'<label><input type="checkbox" name="scopes" value="{s}"> {s}</label>' for s in __import__("ragmoss.passwords", fromlist=["ALL_SCOPES"]).ALL_SCOPES
+) + """
+</div><label>Label <input name="label"></label>
+<button type="submit">Issue</button> <button type="button" onclick="closeDialog('issueDialog')">Cancel</button></form></dialog>
+<dialog id="pwDialog"><h2>Change password</h2>
 <form id="pwForm"><label>Old password <input name="old" type="password"></label>
-<label>New password <input name="new" type="password"></label><button>Change</button></form>
-<h2>Delete account</h2>
+<label>New password <input name="new" type="password"></label>
+<button type="submit">Change</button> <button type="button" onclick="closeDialog('pwDialog')">Cancel</button></form></dialog>
+<dialog id="delDialog"><h2>Delete account</h2>
+<p class="muted">This deletes your documents and account. Sole-owner documents are removed; shared ones go to co-owners.</p>
 <form id="delForm"><label>Password <input name="password" type="password"></label>
-<label>Confirmation <input name="confirm"></label><button>Delete my account</button></form>
+<label>Confirmation <input name="confirm" placeholder="Yes, i want to delete my account &lt;username&gt;"></label>
+<button type="submit" class="danger">Delete account</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
 <script>
 async function api(path, opts={}) {
   const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
@@ -84,51 +90,86 @@ async function api(path, opts={}) {
   return data;
 }
 let csrf = '';
+function closeDialog(id){ document.getElementById(id).close(); }
 async function login(e){ e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/ui/api/login', {method:'POST', body: JSON.stringify({username: f.get('username'), password: f.get('password')})});
   csrf = d.csrf; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadTokens(); }
 async function loadTokens(){ const ts = await api('/ui/api/tokens');
-  document.getElementById('tokens').innerHTML = ts.map(t => `<li>#${t.id} ${t.label||''} ${t.scopes||'all'} ${t.revoked_at?'revoked':''} <button onclick="revoke(${t.id})">Revoke</button></li>`).join(''); }
+  document.getElementById('tokens').innerHTML = '<table><thead><tr><th>Prefix</th><th>Label</th><th>Scopes</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>' +
+    ts.map(t => `<tr><td><code>${t.prefix||'—'}</code></td><td>${t.label||'—'}</td><td>${(t.scopes||['all']).join(', ')}</td><td>${t.created_at||''}</td><td>${t.revoked_at?'revoked':'active'}</td><td><button class="ghost" onclick="revoke(${t.id})">Revoke</button></td></tr>`).join('') + '</tbody></table>'; }
 async function revoke(id){ await api(`/ui/api/tokens/${id}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}}); loadTokens(); }
 document.getElementById('loginForm').addEventListener('submit', login);
+document.getElementById('issueBtn').addEventListener('click', () => document.getElementById('issueDialog').showModal());
+document.getElementById('pwBtn').addEventListener('click', () => document.getElementById('pwDialog').showModal());
+document.getElementById('delBtn').addEventListener('click', () => document.getElementById('delDialog').showModal());
 document.getElementById('issueForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/ui/api/tokens', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({label: f.get('label'), scopes: [...f.getAll('scopes')]})});
-  alert('Token (shown once): ' + d.token); loadTokens(); });
+  closeDialog('issueDialog'); alert('Token (shown once): ' + d.token); loadTokens(); });
 document.getElementById('pwForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})}); alert('Password changed'); });
+  await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})}); closeDialog('pwDialog'); alert('Password changed'); });
 document.getElementById('delForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   await api('/ui/api/delete-account', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({password: f.get('password'), confirm: f.get('confirm')})}); location.reload(); });
 </script></body></html>
 """
-    )
 
-
-def _admin_html() -> str:
-    """Admin Html."""
-    return (
-        _ADMIN_HTML
-        + """
+_ADMIN_HTML = """
+<!doctype html><meta charset="utf-8"><title>Ragmoss admin</title>
+""" + _CSS + """
+<div class="wrap">
+<div class="brand">""" + _LOGO + """<h1>Ragmoss admin</h1></div>
+<section id="login" class="card"><h2>Admin login</h2>
+<form id="loginForm"><label>Admin token <input name="token" type="password"></label>
+<button type="submit">Login</button></form></section>
+<section id="app" hidden>
+<div class="card"><h2>Users</h2><div id="users"></div>
+<button id="createBtn">+ Create user</button></div>
+</section>
+<dialog id="createDialog"><h2>Create user</h2>
+<form id="createForm"><label>Username <input name="username"></label>
+<label>Password hash <input name="password_hash"></label>
+<label>Password (bootstrap only) <input name="password" type="password"></label>
+<button type="submit">Create</button> <button type="button" onclick="closeDialog('createDialog')">Cancel</button></form></dialog>
+<dialog id="delDialog"><h2>Delete user</h2>
+<p class="muted" id="delHint"></p>
+<form id="delForm"><label>Confirmation <input name="confirm"></label>
+<button type="submit" class="danger">Delete</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
 <script>
-let csrf = '';
 async function api(path, opts={}) {
   const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
   const data = await r.json().catch(()=>({}));
   if (!r.ok) throw new Error(data.detail || r.statusText);
   return data;
 }
+let csrf = '';
+function closeDialog(id){ document.getElementById(id).close(); }
 async function loadUsers(){ const us = await api('/admin/api/users');
-  document.getElementById('users').innerHTML = us.map(u => `<li>${u.username} (${u.status}) <button onclick="toggle('${u.id}', '${u.status}')">Toggle</button> <button onclick="del('${u.id}', '${u.username}')">Delete</button></li>`).join(''); }
+  document.getElementById('users').innerHTML = '<table><thead><tr><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
+    us.map(u => `<tr><td>${u.username}</td><td>${u.status}</td><td><button class="ghost" onclick="toggle('${u.id}', '${u.status}')">${u.status === 'active' ? 'Disable' : 'Enable'}</button> <button class="danger" onclick="askDel('${u.id}', '${u.username}')">Delete</button></td></tr>`).join('') + '</tbody></table>'; }
 async function toggle(id, status){ await api(`/admin/api/users/${id}/${status === 'active' ? 'disable' : 'enable'}`, {method:'POST', headers:{'X-CSRF-Token': csrf}}); loadUsers(); }
-async function del(id, username){ const confirm = prompt('Type: Yes, i want to delete my account ' + username);
-  await api(`/admin/api/users/${id}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({confirm})}); loadUsers(); }
+function askDel(id, username){ document.getElementById('delHint').textContent = 'Type: Yes, i want to delete my account ' + username;
+  document.getElementById('delForm').dataset.id = id; document.getElementById('delForm').dataset.username = username;
+  document.getElementById('delDialog').showModal(); }
 document.getElementById('loginForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/admin/api/login', {method:'POST', body: JSON.stringify({token: f.get('token')})});
   csrf = d.csrf; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadUsers(); });
+document.getElementById('createBtn').addEventListener('click', () => document.getElementById('createDialog').showModal());
 document.getElementById('createForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  await api('/admin/api/users', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({username: f.get('username'), password_hash: f.get('password_hash') || null, password: f.get('password') || null})}); loadUsers(); });
+  await api('/admin/api/users', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({username: f.get('username'), password_hash: f.get('password_hash') || null, password: f.get('password') || null})});
+  closeDialog('createDialog'); loadUsers(); });
+document.getElementById('delForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
+  await api(`/admin/api/users/${e.target.dataset.id}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({confirm: f.get('confirm')})});
+  closeDialog('delDialog'); loadUsers(); });
 </script></body></html>
 """
-    )
+
+def _user_html() -> str:
+    """User Html."""
+    return _USER_HTML
+
+
+def _admin_html() -> str:
+    """Admin Html."""
+    return _ADMIN_HTML
 
 
 def register_web_routes(

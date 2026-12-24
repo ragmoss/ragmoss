@@ -18,7 +18,7 @@ def _settings(**kwargs) -> Settings:
         "collection": "rag",
     }
     base.update(kwargs)
-    return Settings(**base)
+    return Settings(_env_file=None, **base)
 
 
 def test_auth_mode_falls_back_to_api_key():

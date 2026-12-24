@@ -17,4 +17,4 @@ def test_overlap_must_be_smaller_than_chunk_size():
 
 def test_require_serving_fails_fast_without_urls():
     with pytest.raises(ValueError, match="Missing required settings"):
-        Settings().require_serving()
+        Settings(_env_file=None).require_serving()

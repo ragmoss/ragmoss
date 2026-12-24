@@ -116,6 +116,7 @@ class TokenRecord:
     expires_at: str | None
     revoked_at: str | None
     scopes: list[str] | None = None
+    prefix: str | None = None
 
 
 @dataclass(frozen=True)
@@ -202,6 +203,7 @@ class Database:
                     "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"
                 )
                 self._conn.execute("ALTER TABLE tokens ADD COLUMN scopes_json TEXT")
+                self._conn.execute("ALTER TABLE tokens ADD COLUMN prefix TEXT")
                 self._conn.execute(
                     """CREATE TABLE IF NOT EXISTS sessions (
                         id TEXT PRIMARY KEY,
@@ -213,6 +215,14 @@ class Database:
                     )"""
                 )
                 self._conn.execute("PRAGMA user_version = 3")
+                self._conn.commit()
+                version = 3
+        if version < 4:
+            with self._lock:
+                cols = {r[1] for r in self._conn.execute("PRAGMA table_info(tokens)")}
+                if "prefix" not in cols:
+                    self._conn.execute("ALTER TABLE tokens ADD COLUMN prefix TEXT")
+                self._conn.execute("PRAGMA user_version = 4")
                 self._conn.commit()
 
     def close(self) -> None:
@@ -302,8 +312,8 @@ class Database:
         with self._lock:
             cur = self._conn.execute(
                 "INSERT INTO tokens (user_id, token_hash, label, "
-                "created_at, expires_at, scopes_json)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
+                "created_at, expires_at, scopes_json, prefix)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     user_id,
                     hash_token(token),
@@ -311,6 +321,7 @@ class Database:
                     _now(),
                     expires_at,
                     json.dumps(scopes) if scopes is not None else None,
+                    token[:12],
                 ),
             )
             self._conn.commit()
@@ -322,6 +333,7 @@ class Database:
             expires_at=expires_at,
             revoked_at=None,
             scopes=scopes,
+            prefix=token[:12],
         )
 
     def verify_token(self, token: str) -> User | None:
@@ -358,7 +370,7 @@ class Database:
     def list_tokens(self, user_id: str | None = None) -> list[TokenRecord]:
         """List Tokens."""
         query = (
-            "SELECT id, user_id, label, created_at, expires_at, revoked_at, scopes_json"
+            "SELECT id, user_id, label, created_at, expires_at, revoked_at, scopes_json, prefix"
             " FROM tokens WHERE user_id = ? ORDER BY id"
         )
         params: tuple[Any, ...] = (user_id,) if user_id else ()
