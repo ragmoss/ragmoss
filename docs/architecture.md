@@ -1,9 +1,11 @@
 # Architecture
 
-```
-pi ──Bearer──► rag-mcp (FastMCP) ──► embedding service (external)
-                    ├─ SQLite: users, tokens, documents, shares, audit
-                    └─ Qdrant: one collection, dense + BM25 text index
+```mermaid
+flowchart LR
+  PI["pi / agent"] -->|"Bearer token, MCP"| S["rag-mcp"]
+  S -->|"embeddings (external)"| E["vLLM / TEI"]
+  S -->|"vectors + BM25"| Q["Qdrant"]
+  S -->|"users, tokens, documents, shares"| D["SQLite"]
 ```
 
 - SQLite is the source of truth for documents, ownership, shares and
