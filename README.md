@@ -51,7 +51,7 @@ them explicitly.
 | Store knowledge | `rag_store(text, space="ai-articles", title="...")` — chunked, embedded, deduplicated by content hash |
 | Search | `rag_search(query="...", space="ai-articles")` — hybrid (dense + BM25, RRF), `dense`, or `keyword` |
 | Spaces | Scope a search to one category, or list all visible spaces |
-| Sharing | `rag_share(doc_id, "bob")` → bob accepts → access is reversible |
+| Sharing | Alice stores a document and calls `rag_share(doc_id, "bob")`. Bob sees the request, accepts it, and can then search the document. Alice can revoke it at any time — access is fully reversible |
 | Co-ownership | Both users upload identical text → both become owners, no share request |
 | Admin | `RAG_ADMIN_TOKEN` at startup: `admin_create_user`, `admin_issue_token`, `admin_delete_user` |
 
