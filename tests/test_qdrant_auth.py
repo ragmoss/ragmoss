@@ -41,7 +41,9 @@ def test_jwt_provider_includes_value_exists_marker():
         qdrant_auth_mode="jwt", qdrant_jwt_secret="a-long-enough-test-secret-key-123456",
         qdrant_jwt_marker_collection="auth_tokens",
     )
-    payload = pyjwt.decode(_JwtProvider(settings)(), "a-long-enough-test-secret-key-123456", algorithms=["HS256"])
+    payload = pyjwt.decode(
+        _JwtProvider(settings)(), "a-long-enough-test-secret-key-123456", algorithms=["HS256"]
+    )
     assert payload["value_exists"]["collection"] == "auth_tokens"
     assert payload["value_exists"]["matches"] == [{"key": "service", "value": "ragmoss"}]
 
