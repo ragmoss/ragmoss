@@ -101,6 +101,19 @@ port: `/ui/` (user) and `/admin/` (admin).
 - [Troubleshooting](docs/troubleshooting.md)
 - [News](docs/news.md) — releases, papers, announcements
 
+## What's new in 0.1.0
+
+First public release of Ragmoss:
+
+- MCP server (FastMCP, streamable HTTP) with per-user Bearer tokens
+- Hybrid search: dense embeddings + Qdrant BM25, fused with RRF
+- Spaces, sharing with confirmation, and content-hash deduplication
+- Password-based login, token scopes, and a web UI (user + admin)
+- File ingestion: `.txt`, `.md`, `.pdf` (with page numbers),
+  `.docx`, `.odt`, `.html`, `.epub` via pandoc
+- Qdrant access modes: `none`, `api_key`, `jwt`, `jwt_token`
+- Docker image on GHCR, versioned documentation via mike
+
 ## News
 
 - **2026-12-24 — First release.** `ragmoss 0.1.0`: MCP server,
