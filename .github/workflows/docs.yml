@@ -1,7 +1,6 @@
 name: Docs (versioned, via mike)
 on:
   push:
-    branches: [main]
     tags: ["v*"]
 
 permissions:
@@ -24,9 +23,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            version="${GITHUB_REF#refs/tags/v}"
-            uv run mike deploy --push --update-aliases "$version" latest
-          else
-            uv run mike deploy --push --update-aliases dev
-          fi
+          version="${GITHUB_REF#refs/tags/v}"
+          uv run mike deploy --push --update-aliases "$version" latest
