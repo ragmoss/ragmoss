@@ -1,6 +1,6 @@
 [project]
 name = "ragmoss"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted RAG MCP service for local AI agents"
 readme = "README.md"
 license = { text = "Apache-2.0" }
