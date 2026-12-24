@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/ragmoss/ragmoss/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* document GHCR image publishing ([#12](https://github.com/ragmoss/ragmoss/issues/12)) ([abb5245](https://github.com/ragmoss/ragmoss/commit/abb524592dcf8c93acbb5ee4f0d0c4716220612b))
+
 ## 0.1.0 (2026-12-24)
 
 
