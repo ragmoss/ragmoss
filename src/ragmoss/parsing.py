@@ -1,4 +1,4 @@
-"""File parsing for the ``ingest`` CLI and the ``rag_upload_file`` MCP tool.
+"""File parsing for the ``ingest`` CLI and the HTTP /upload endpoint.
 
 Supported types: ``.txt`` / ``.md`` (direct), ``.pdf`` (PyMuPDF,
 one page per chunk source, with page numbers), and
