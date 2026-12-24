@@ -39,12 +39,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:12px;text-transform:uppercase}
 code{font-family:ui-monospace,monospace;background:#0b1220;padding:2px 6px;border-radius:6px}
-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:24px;max-width:440px;width:92%}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:24px;max-width:460px;width:92%}
 dialog::backdrop{background:rgba(2,6,23,.7);backdrop-filter:blur(2px)}
 dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
-.checks label{display:block;margin:8px 0}
+.checks label{display:flex;align-items:center;gap:10px;margin:8px 0;cursor:pointer}
+.checks input{width:auto;margin:0}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .muted{color:var(--muted)}
+.tokenbox{display:flex;gap:8px;align-items:center;margin:10px 0}
+.tokenbox input{margin:0;flex:1;font-family:ui-monospace,monospace}
+.field-label{display:block;margin:14px 0 4px;font-size:14px;color:var(--muted)}
 </style>
 """
 
@@ -73,15 +77,24 @@ _USER_HTML = """
 ) + """
 </div><label>Label <input name="label"></label>
 <button type="submit">Issue</button> <button type="button" onclick="closeDialog('issueDialog')">Cancel</button></form></dialog>
+<dialog id="tokenDialog"><h2>New token</h2>
+<p class="muted">Shown once. Copy it now — it cannot be viewed again.</p>
+<div class="tokenbox"><input id="tokenValue" readonly><button type="button" id="eyeBtn">Show</button><button type="button" id="copyBtn">Copy</button></div>
+<button onclick="closeDialog('tokenDialog')">Done</button></dialog>
 <dialog id="pwDialog"><h2>Change password</h2>
 <form id="pwForm"><label>Old password <input name="old" type="password"></label>
 <label>New password <input name="new" type="password"></label>
+<label>Confirm new password <input name="confirm" type="password"></label>
 <button type="submit">Change</button> <button type="button" onclick="closeDialog('pwDialog')">Cancel</button></form></dialog>
 <dialog id="delDialog"><h2>Delete account</h2>
-<p class="muted">This deletes your documents and account. Sole-owner documents are removed; shared ones go to co-owners.</p>
-<form id="delForm"><label>Password <input name="password" type="password"></label>
-<label>Confirmation <input name="confirm" placeholder="Yes, i want to delete my account &lt;username&gt;"></label>
-<button type="submit" class="danger">Delete account</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
+<p class="muted">First confirm your password. Then you will be asked to type the confirmation phrase.</p>
+<form id="delForm1"><label>Password <input name="password" type="password"></label>
+<button type="submit">Continue</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
+<dialog id="delConfirmDialog"><h2>Confirm deletion</h2>
+<p class="field-label">Type exactly:</p>
+<p><code id="delPhrase"></code></p>
+<form id="delForm2"><label>Confirmation <input name="confirm"></label>
+<button type="submit" class="danger">Delete account</button> <button type="button" onclick="closeDialog('delConfirmDialog')">Cancel</button></form></dialog>
 <script>
 async function api(path, opts={}) {
   const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
@@ -90,10 +103,12 @@ async function api(path, opts={}) {
   return data;
 }
 let csrf = '';
+let currentToken = '';
+let currentUsername = '';
 function closeDialog(id){ document.getElementById(id).close(); }
 async function login(e){ e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/ui/api/login', {method:'POST', body: JSON.stringify({username: f.get('username'), password: f.get('password')})});
-  csrf = d.csrf; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadTokens(); }
+  csrf = d.csrf; currentUsername = d.username; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadTokens(); }
 async function loadTokens(){ const ts = await api('/ui/api/tokens');
   document.getElementById('tokens').innerHTML = '<table><thead><tr><th>Prefix</th><th>Label</th><th>Scopes</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>' +
     ts.map(t => `<tr><td><code>${t.prefix||'—'}</code></td><td>${t.label||'—'}</td><td>${(t.scopes||['all']).join(', ')}</td><td>${t.created_at||''}</td><td>${t.revoked_at?'revoked':'active'}</td><td><button class="ghost" onclick="revoke(${t.id})">Revoke</button></td></tr>`).join('') + '</tbody></table>'; }
@@ -104,11 +119,25 @@ document.getElementById('pwBtn').addEventListener('click', () => document.getEle
 document.getElementById('delBtn').addEventListener('click', () => document.getElementById('delDialog').showModal());
 document.getElementById('issueForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/ui/api/tokens', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({label: f.get('label'), scopes: [...f.getAll('scopes')]})});
-  closeDialog('issueDialog'); alert('Token (shown once): ' + d.token); loadTokens(); });
+  closeDialog('issueDialog'); currentToken = d.token;
+  const el = document.getElementById('tokenValue'); el.type = 'password'; el.value = d.token;
+  document.getElementById('tokenDialog').showModal(); loadTokens(); });
+document.getElementById('eyeBtn').addEventListener('click', () => {
+  const el = document.getElementById('tokenValue'); el.type = el.type === 'password' ? 'text' : 'password';
+  document.getElementById('eyeBtn').textContent = el.type === 'password' ? 'Show' : 'Hide'; });
+document.getElementById('copyBtn').addEventListener('click', async () => { await navigator.clipboard.writeText(currentToken); });
 document.getElementById('pwForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})}); closeDialog('pwDialog'); alert('Password changed'); });
-document.getElementById('delForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  await api('/ui/api/delete-account', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({password: f.get('password'), confirm: f.get('confirm')})}); location.reload(); });
+  if (f.get('new') !== f.get('confirm')) { alert('New passwords do not match'); return; }
+  await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})});
+  closeDialog('pwDialog'); alert('Password changed'); });
+let delPassword = '';
+document.getElementById('delForm1').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
+  await api('/ui/api/delete-account/check-password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({password: f.get('password')})});
+  delPassword = f.get('password'); closeDialog('delDialog'); document.getElementById('delPhrase').textContent = 'Yes, i want to delete my account ' + currentUsername;
+  document.getElementById('delConfirmDialog').showModal(); });
+document.getElementById('delForm2').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
+  await api('/ui/api/delete-account', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({password: delPassword, confirm: f.get('confirm')})});
+  location.reload(); });
 </script></body></html>
 """
 
@@ -130,7 +159,8 @@ _ADMIN_HTML = """
 <label>Password (bootstrap only) <input name="password" type="password"></label>
 <button type="submit">Create</button> <button type="button" onclick="closeDialog('createDialog')">Cancel</button></form></dialog>
 <dialog id="delDialog"><h2>Delete user</h2>
-<p class="muted" id="delHint"></p>
+<p class="field-label">Type exactly:</p>
+<p><code id="delPhrase"></code></p>
 <form id="delForm"><label>Confirmation <input name="confirm"></label>
 <button type="submit" class="danger">Delete</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
 <script>
@@ -146,9 +176,8 @@ async function loadUsers(){ const us = await api('/admin/api/users');
   document.getElementById('users').innerHTML = '<table><thead><tr><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
     us.map(u => `<tr><td>${u.username}</td><td>${u.status}</td><td><button class="ghost" onclick="toggle('${u.id}', '${u.status}')">${u.status === 'active' ? 'Disable' : 'Enable'}</button> <button class="danger" onclick="askDel('${u.id}', '${u.username}')">Delete</button></td></tr>`).join('') + '</tbody></table>'; }
 async function toggle(id, status){ await api(`/admin/api/users/${id}/${status === 'active' ? 'disable' : 'enable'}`, {method:'POST', headers:{'X-CSRF-Token': csrf}}); loadUsers(); }
-function askDel(id, username){ document.getElementById('delHint').textContent = 'Type: Yes, i want to delete my account ' + username;
-  document.getElementById('delForm').dataset.id = id; document.getElementById('delForm').dataset.username = username;
-  document.getElementById('delDialog').showModal(); }
+function askDel(id, username){ document.getElementById('delPhrase').textContent = 'Yes, i want to delete my account ' + username;
+  document.getElementById('delForm').dataset.id = id; document.getElementById('delDialog').showModal(); }
 document.getElementById('loginForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/admin/api/login', {method:'POST', body: JSON.stringify({token: f.get('token')})});
   csrf = d.csrf; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadUsers(); });
@@ -309,6 +338,27 @@ def register_web_routes(
             return _error(RagError("old password is wrong"), status=401)
         db.set_password_hash(user.id, hash_password(payload.get("new_password", "")))
         return _json({"status": "password changed"})
+
+    @app.custom_route("/ui/api/delete-account/check-password", methods=["POST"])
+    async def ui_delete_account_check_password(request: Any) -> JSONResponse:
+        """Ui Delete Account Check Password."""
+        session = _session(request)
+        if (
+            session is None
+            or session.get("is_admin")
+            or not session.get("user_id")
+            or not _require_csrf(request, session)
+        ):
+            return _error(RagError("login required"), status=401)
+        payload = await request.json()
+        user = db.get_user(session["user_id"])
+        if (
+            user is None
+            or not user.password_hash
+            or not verify_password(payload.get("password", ""), user.password_hash)
+        ):
+            return _error(RagError("password is wrong"), status=401)
+        return _json({"status": "ok"})
 
     @app.custom_route("/ui/api/delete-account", methods=["POST"])
     async def ui_delete_account(request: Any) -> JSONResponse:
