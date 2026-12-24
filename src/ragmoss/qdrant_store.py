@@ -59,13 +59,10 @@ class QdrantStore:
         }
         if settings.qdrant_api_key:
             kwargs["api_key"] = settings.qdrant_api_key.get_secret_value()
-        if settings.qdrant_tls_ca is not None:
-            # qdrant-client honours a CA bundle via verify_ssl only when
-            # using httpx transport; keep it simple: reject a custom CA
-            # path that does not exist instead of silently ignoring it.
-            if not settings.qdrant_tls_ca.exists():
-                raise QdrantError(f"Qdrant TLS CA file does not exist: {settings.qdrant_tls_ca}")
-            kwargs["verify_ssl"] = str(settings.qdrant_tls_ca)
+        if settings.qdrant_tls_ca is not None and not settings.qdrant_tls_ca.exists():
+            raise QdrantError(f"Qdrant TLS CA file does not exist: {settings.qdrant_tls_ca}")
+        # TLS verification uses the system trust store; a custom CA
+        # bundle is installed via the environment (SSL_CERT_FILE).
         return QdrantClient(**kwargs)
 
     def ensure_collection(self, dim: int) -> None:
