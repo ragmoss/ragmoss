@@ -99,24 +99,19 @@ Pending requests addressed to the caller. No arguments.
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `username` | string | yes | New username. |
-
-### `admin_issue_token`
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `username` | string | yes | Token owner. |
-| `label` | string | no | Human-readable label. |
-| `expires_days` | int | no | Expiry in days; omit for no expiry. |
-
-Returns the token, shown once.
+| `password_hash` | string | no | Argon2 hash, set only here, once. |
+| `password` | string | no | Bootstrap only: hashed immediately. |
 
 ### `admin_list_users`
 
 List users. No arguments.
 
-### `admin_delete_user`
+### `admin_disable_user` / `admin_enable_user`
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `username` | string | yes | User to delete. |
-| `delete_documents` | bool | no (default `false`) | Also delete sole-owner documents from Qdrant and SQLite. By default, shared documents are transferred to grantees as co-owners. |
+| `username` | string | yes | User to block or unblock. While disabled, all of the user's tokens stop working. |
+
+User deletion is **not** an MCP tool: it happens in the web UI
+(`DELETE /ui/api/delete-account`, by password and confirmation
+phrase) or in the CLI (`ragmoss users delete`).

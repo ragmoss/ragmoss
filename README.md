@@ -18,10 +18,10 @@
 
 ## What is it?
 
-`Ragmoss` is a small RAG service that AI agents (pi, Claude
-Code, Cursor, ...) talk to over **MCP**. You give it text — a
-document, a note, an important fact — and the agent can later
-retrieve it with semantic + keyword search.
+`Ragmoss` is a small RAG service that AI agents (pi, Claude Code,
+Cursor, ...) talk to over **MCP**. You give it text — a document, a
+note, an important fact — and the agent can later retrieve it with
+semantic + keyword search.
 
 It is built for people who run their own LLM locally and do not
 want their knowledge in a cloud service. No registration, no agent
@@ -32,30 +32,34 @@ them explicitly.
 
 ## How it works
 
-- **SQLite** is the source of truth: users, tokens, documents,
-  ownership, share grants, audit. **Qdrant** is only a search
-  projection (vectors + payload). Ingestion is two-phase, so a
-  failed Qdrant write leaves a pending document that is retried
-  on restart.
-- Visibility is built server-side from the token: `(owners contains
-  me) OR (shared_with contains me)`. Agents never supply filters.
-- The embedding service is external and configured by URL
-  (`openai`, `tei`, or `ollama` provider). The service creates
-  and validates its Qdrant collection itself, so you can point it
-  at an existing cluster.
+- **SQLite** is the source of truth: users, passwords, tokens,
+  documents, ownership, share grants, audit. **Qdrant** holds
+  vectors and a search projection (payload). Ingestion is
+  two-phase, so a failed Qdrant write leaves a pending document
+  that is retried on restart.
+- Visibility is built server-side from the token:
+  `(owners contains me) OR (shared_with contains me)`.
+- The **embedding service** is external (vLLM, TEI, or Ollama),
+  configured by URL. The service creates and validates its Qdrant
+  collection itself, so you can point it at an existing cluster.
+- **Access to Qdrant** is configurable: `none` (local only),
+  `api_key` (full admin key), `jwt` (self-signed, collection-scoped,
+  refreshed), `jwt_token` (pre-signed, e.g. long-lived with
+  `value_exists` revocation). See
+  [Configuration](docs/configuration.md).
 
 ## Main functionality
 
-| Capability | Example |
+| Capability | How |
 |---|---|
 | Store knowledge | `rag_store(text, space="ai-articles", title="...")` — chunked, embedded, deduplicated by content hash |
-| Search | `rag_search(query="...", space="ai-articles")` — hybrid (dense + BM25, RRF), `dense`, or `keyword` |
+| Search | `rag_search(query="...", space="ai-articles", visibility="all")` — hybrid (dense + BM25 via RRF), `dense`, or `keyword` |
 | Spaces | Scope a search to one category, or list all visible spaces |
-| Sharing | Alice stores a document and calls `rag_share(doc_id, "bob")`. Bob sees the request, accepts it, and can then search the document. Alice can revoke it at any time — access is fully reversible |
+| Sharing | Alice stores a document and calls `rag_share(doc_id, "bob")`. Bob sees the request, accepts it, and can then search the document. Alice can revoke it at any time |
 | Co-ownership | Both users upload identical text → both become owners, no share request |
-| Admin | `RAG_ADMIN_TOKEN` at startup: `admin_create_user`, `admin_issue_token`, `admin_delete_user` |
-
-Full reference: [Tools](docs/tools.md) · [Configuration](docs/configuration.md).
+| Files | `ragmoss ingest paper.pdf --space research --user alice` — PDF chunks keep their page number |
+| Tokens & scopes | `ragmoss login` by password; token capabilities are checkboxes: create spaces, upload, read, delete, share, accept |
+| Admin | `RAG_ADMIN_TOKEN` at startup: account management only, no data access |
 
 ## Quick start
 
@@ -84,7 +88,8 @@ Configure pi (`~/.pi/agent/mcp.json`):
 
 Then ask the agent to store a fact and search for it. For a
 fresh install, an agent can also follow
-[`AGENT_SETUP.md`](AGENT_SETUP.md).
+[`AGENT_SETUP.md`](AGENT_SETUP.md). The web UIs live on the same
+port: `/ui/` (user) and `/admin/` (admin).
 
 ## Documentation
 

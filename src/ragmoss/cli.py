@@ -45,6 +45,19 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--max-doc-bytes", dest="max_doc_bytes", type=int, help="Max raw document bytes"
     )
     parser.add_argument("--prefetch-limit", dest="prefetch_limit", type=int, help="Prefetch limit")
+    parser.add_argument("--qdrant-auth-mode", dest="qdrant_auth_mode", help="none|api_key|jwt|jwt_token")
+    parser.add_argument(
+        "--qdrant-jwt-ttl-seconds", dest="qdrant_jwt_ttl_seconds", type=int, help="JWT lifetime"
+    )
+    parser.add_argument(
+        "--file-storage-dir", dest="file_storage_dir", help="Encrypted original-file storage"
+    )
+    parser.add_argument(
+        "--session-ttl-minutes", dest="session_ttl_minutes", type=int, help="Web UI session TTL"
+    )
+    parser.add_argument(
+        "--admin-session-ttl-minutes", dest="admin_session_ttl_minutes", type=int, help="Admin session TTL"
+    )
 
 
 def _settings_from_args(args: argparse.Namespace) -> Settings:
@@ -66,10 +79,19 @@ def _settings_from_args(args: argparse.Namespace) -> Settings:
         "max_doc_chars",
         "max_doc_bytes",
         "prefetch_limit",
+        "qdrant_auth_mode",
+        "qdrant_jwt_ttl_seconds",
+        "file_storage_dir",
+        "session_ttl_minutes",
+        "admin_session_ttl_minutes",
     ):
         value = getattr(args, name, None)
         if value is not None:
-            overrides[name] = Path(value) if name in {"db_path", "tls_cert", "tls_key"} else value
+            overrides[name] = (
+                Path(value)
+                if name in {"db_path", "tls_cert", "tls_key", "file_storage_dir"}
+                else value
+            )
     return build_settings(overrides)
 
 

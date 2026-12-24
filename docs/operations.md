@@ -32,6 +32,10 @@ holds the only state the service owns.
   `VACUUM INTO` for a consistent snapshot.
 - Qdrant: use its snapshot API; keep snapshots alongside the SQLite
   backup so both restore to the same point in time.
+- Original files (if file storage is enabled): back up the
+  `RAG_FILE_STORAGE_DIR` volume together with the database. Files
+  are encrypted at rest with `RAG_STORAGE_KEY`; keep the key with
+  the backups.
 
 ## Monitoring
 

@@ -9,6 +9,8 @@
   below the indexing threshold are searched by brute force until
   the optimizer finishes. Wait for the collection status to turn green.
 - **401 on every tool**: the token is missing, revoked, or expired.
-  Issue a new one with `ragmoss tokens issue`.
+  Log in and issue a new one with `ragmoss login`, or check the
+  Qdrant service token (`QDRANT_JWT_TOKEN` / `QDRANT_JWT_SECRET`)
+  — a 401/403 from Qdrant means it was revoked or expired.
 - **Qdrant older than 1.20**: the BM25 text index is unavailable.
   Upgrade Qdrant; there is no fallback in v1.

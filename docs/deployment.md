@@ -61,6 +61,19 @@ Point `QDRANT_URL` at an existing Qdrant cluster. Use TLS
 (`https://` URLs) and an API key. The service provisions only
 its own collection; it never touches other collections.
 
+Access modes (`QDRANT_AUTH_MODE`): `none` (local only), `api_key`
+(full admin key), `jwt` (self-signed, collection-scoped,
+refreshed), `jwt_token` (pre-signed long-lived token, e.g. with
+`value_exists` revocation). In `jwt` mode the collection must
+be created once with an admin key.
+
+## Web UIs
+
+On the same port: `/ui/` (user: tokens, password change, account
+deletion) and `/admin/` (admin token only: account management).
+Sessions are server-side cookies with a short TTL (30 minutes
+user, 15 minutes admin by default).
+
 ## TLS
 
 Either pass `--tls-cert` / `--tls-key` to `ragmoss serve`, or put

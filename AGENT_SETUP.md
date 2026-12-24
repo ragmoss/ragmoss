@@ -1,6 +1,6 @@
 # Agent setup guide
 
-You are an agent setting up ragmoss for a user. Follow this
+You are an agent setting up Ragmoss for a user. Follow this
 file strictly. Do not invent URLs, ports, keys, or users.
 
 ## 1. Ask first, do not guess
@@ -8,12 +8,14 @@ file strictly. Do not invent URLs, ports, keys, or users.
 If anything is unclear from the context, ask the user:
 
 - Is Docker available? Where should `rag_data` live?
-- Is there already a Qdrant instance (URL and API key), or should
-  one be started from `docs/qdrant-example.yml`? Qdrant must be ≥ 1.20.
+- Is there already a Qdrant instance (URL and API key), or
+  should one be started from `docs/qdrant-example.yml`? Qdrant
+  must be ≥ 1.20. Which access mode: `none`, `api_key`, `jwt`,
+  or `jwt_token`?
 - Embedding service: URL, model id, provider (`openai`, `tei`,
   `ollama`)? Is vLLM/TEI already running?
 - Host/port and TLS: direct certificates or a reverse proxy?
-- Usernames to create and initial spaces?
+- Usernames to create (with password hashes) and initial spaces?
 - Where does pi run, and which token should be used there?
 
 ## 2. Safety
@@ -31,8 +33,10 @@ If anything is unclear from the context, ask the user:
 3. Configure `.env` from `.env.example` (locally only).
 4. Start the service: `docker compose up -d` (or `docker run`).
 5. Provision the collection: `docker compose run --rm ragmoss qdrant init`.
-6. Create users: `docker compose run --rm ragmoss users create <name>`.
-7. Issue tokens: `docker compose run --rm ragmoss tokens issue <name>`.
+6. Create users with a password hash:
+   `docker compose run --rm ragmoss users create <name> --password-hash '<hash>'`.
+7. Log in and issue a token:
+   `docker compose run --rm ragmoss login <name> '<password>' --label pi`.
 8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and
    `Authorization: Bearer <token>`.
 9. Smoke test: store a document with `rag_store`, search it with
