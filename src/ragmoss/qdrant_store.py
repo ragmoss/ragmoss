@@ -28,14 +28,29 @@ def point_id(doc_id: str, chunk_index: int) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, f"{doc_id}:{chunk_index}")
 
 
-def visibility_filter(user_id: str, space: str | None = None) -> qm.Filter:
-    """Visibility is always built server-side: owners OR shared_with."""
-    condition = qm.Filter(
-        should=[
-            qm.FieldCondition(key="owners", match=qm.MatchAny(any=[user_id])),
-            qm.FieldCondition(key="shared_with", match=qm.MatchAny(any=[user_id])),
-        ]
-    )
+def visibility_filter(
+    user_id: str, space: str | None = None, visibility: str = "all"
+) -> qm.Filter:
+    """Visibility is always built server-side: owners OR shared_with.
+
+    ``visibility`` narrows it per request: ``mine`` (own only),
+    ``shared`` (shared-in only), ``all`` (both, the default).
+    """
+    if visibility == "mine":
+        condition = qm.Filter(
+            must=[qm.FieldCondition(key="owners", match=qm.MatchAny(any=[user_id]))]
+        )
+    elif visibility == "shared":
+        condition = qm.Filter(
+            must=[qm.FieldCondition(key="shared_with", match=qm.MatchAny(any=[user_id]))]
+        )
+    else:
+        condition = qm.Filter(
+            should=[
+                qm.FieldCondition(key="owners", match=qm.MatchAny(any=[user_id])),
+                qm.FieldCondition(key="shared_with", match=qm.MatchAny(any=[user_id])),
+            ]
+        )
     must: list[Any] = [condition]
     if space:
         must.append(qm.FieldCondition(key="space", match=qm.MatchValue(value=space)))

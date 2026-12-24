@@ -114,16 +114,22 @@ def create_app(
         "rag_search",
         description=(
             "Search stored knowledge. Use space to restrict to one category. "
-            "mode: hybrid (dense + BM25, default), dense, or keyword."
+            "mode: hybrid (dense + BM25, default), dense, or keyword. "
+            "visibility: all (default), mine (own only), or shared (shared-in only)."
         ),
     )
     @_guard
     async def rag_search(
-        query: str, space: str | None = None, top_k: int = 10, mode: str = "hybrid"
+        query: str,
+        space: str | None = None,
+        top_k: int = 10,
+        mode: str = "hybrid",
+        visibility: str = "all",
     ) -> list[dict[str, Any]]:
         _require_scope("read")
         hits = await service.search(
-            user=_current_user(), query=query, space=space, top_k=top_k, mode=mode
+            user=_current_user(), query=query, space=space, top_k=top_k, mode=mode,
+            visibility=visibility,
         )
         return [
             {

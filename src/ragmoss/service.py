@@ -298,13 +298,16 @@ class RagService:
         space: str | None = None,
         top_k: int = 10,
         mode: str = "hybrid",
+        visibility: str = "all",
     ) -> list[SearchHit]:
         if not query.strip():
             raise ValidationError("query must not be empty")
         if mode not in {"hybrid", "dense", "keyword"}:
             raise ValidationError("mode must be one of: hybrid, dense, keyword")
+        if visibility not in {"all", "mine", "shared"}:
+            raise ValidationError("visibility must be one of: all, mine, shared")
         top_k = max(1, min(top_k, 20))
-        flt = visibility_filter(user.id, space)
+        flt = visibility_filter(user.id, space, visibility)
         if mode == "keyword":
             raw = await asyncio.to_thread(
                 self.qdrant.search_text,

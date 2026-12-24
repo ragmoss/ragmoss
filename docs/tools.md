@@ -32,6 +32,7 @@ Search stored knowledge.
 | `space` | string | no | Restrict to one space. |
 | `top_k` | int | no (default `10`) | Results to return, clamped to 1–20. |
 | `mode` | string | no (default `hybrid`) | `hybrid` (dense + BM25 via RRF), `dense`, or `keyword`. |
+| `visibility` | string | no (default `all`) | `all` (own + shared-in), `mine` (own only), or `shared` (shared-in only). |
 
 ### `rag_list_spaces`
 
