@@ -83,10 +83,57 @@ def create_app(
         return wrapper
 
     @app.tool(
+        "rag_upload_file",
+        description=(
+            "Upload a FILE (not text) into a space: PDF, .txt, .md, .docx, "
+            ".odt, .html, .epub. Pass the raw file bytes as base64 plus the "
+            "original filename (the extension decides the parser). The file is "
+            "parsed (PDF keeps page numbers), chunked, embedded and indexed. "
+            "Uploading identical content is deduplicated. Use this instead of "
+            "rag_store for any file."
+        ),
+    )
+    @_guard
+    async def rag_upload_file(
+        filename: str,
+        content_base64: str,
+        space: str,
+        title: str | None = None,
+        source: str | None = None,
+        tags: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Rag Upload File."""
+        import base64 as _base64
+        import binascii
+
+        _require_scope("upload")
+        if space not in service.list_spaces(user=_current_user()):
+            _require_scope("create_spaces")
+        try:
+            data = _base64.b64decode(content_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise RuntimeError("content_base64 is not valid base64") from exc
+        result = await service.ingest_bytes(
+            user=_current_user(),
+            filename=filename,
+            data=data,
+            space=space,
+            title=title,
+            source=source,
+            tags=tags,
+        )
+        return {
+            "doc_id": result.doc_id,
+            "deduplicated": result.deduplicated,
+            "chunks": result.chunks,
+        }
+
+    @app.tool(
         "rag_store",
         description=(
-            "Store a document or text snippet in a space. The text is chunked, "
-            "embedded and indexed. Re-uploading identical text is deduplicated."
+            "Store PLAIN TEXT (no files) into a space: chunked, embedded and "
+            "indexed. Re-uploading identical text is deduplicated. For PDF or "
+            "any file use rag_upload_file instead."
         ),
     )
     @_guard
@@ -118,7 +165,8 @@ def create_app(
     @app.tool(
         "rag_search",
         description=(
-            "Search stored knowledge. Use space to restrict to one category. "
+            "Search already-stored knowledge (not upload). "
+            "Use space to restrict to one category. "
             "mode: hybrid (dense + BM25, default), dense, or keyword. "
             "visibility: all (default), mine (own only), or shared (shared-in only). "
             "spaces: search several spaces at once (overrides space)."
@@ -157,7 +205,13 @@ def create_app(
             for hit in hits
         ]
 
-    @app.tool("rag_list_spaces", description="List spaces visible to the current user.")
+    @app.tool(
+        "rag_list_spaces",
+        description=(
+            "List the spaces visible to the current user "
+            "(pick a space before storing/searching)."
+        ),
+    )
     @_guard
     async def rag_list_spaces() -> list[str]:
         """Rag List Spaces."""
@@ -166,7 +220,11 @@ def create_app(
 
     @app.tool(
         "rag_list_documents",
-        description="List documents visible to the current user, optionally per space.",
+        description=(
+            "List document metadata (id, title, space, chunk count) visible to "
+            "the current user, optionally filtered per space. Use "
+            "rag_get_document for the full text."
+        ),
     )
     @_guard
     async def rag_list_documents(space: str | None = None) -> list[dict[str, Any]]:
@@ -174,14 +232,24 @@ def create_app(
         _require_scope("read")
         return service.list_documents(user=_current_user(), space=space)
 
-    @app.tool("rag_get_document", description="Fetch a full document by id, if visible.")
+    @app.tool(
+        "rag_get_document",
+        description="Fetch the full text of one document by id, if visible to the current user.",
+    )
     @_guard
     async def rag_get_document(doc_id: str) -> dict[str, Any]:
         """Rag Get Document."""
         _require_scope("read")
         return service.get_document(user=_current_user(), doc_id=doc_id)
 
-    @app.tool("rag_delete", description="Remove the current user's ownership of a document.")
+    @app.tool(
+        "rag_delete",
+        description=(
+            "Remove the current user's ownership of a document. If you are the "
+            "only owner, the document is deleted for everyone; if others own "
+            "it, it stays for them."
+        ),
+    )
     @_guard
     async def rag_delete(doc_id: str) -> dict[str, str]:
         """Rag Delete."""
@@ -189,7 +257,13 @@ def create_app(
         service.delete(user=_current_user(), doc_id=doc_id)
         return {"status": "deleted", "doc_id": doc_id}
 
-    @app.tool("rag_stats", description="Counts of visible documents and chunks per space.")
+    @app.tool(
+        "rag_stats",
+        description=(
+            "Counts of visible documents and chunks per space "
+            "(storage overview only, no content)."
+        ),
+    )
     @_guard
     async def rag_stats() -> dict[str, dict[str, int]]:
         """Rag Stats."""
@@ -198,7 +272,11 @@ def create_app(
 
     @app.tool(
         "rag_share",
-        description="Ask another user to accept access to a document you own.",
+        description=(
+            "Ask another user (by username) to accept access to a document you "
+            "own. The document appears to them only after they accept with "
+            "rag_accept_share."
+        ),
     )
     @_guard
     async def rag_share(doc_id: str, target_username: str) -> dict[str, Any]:
@@ -208,7 +286,10 @@ def create_app(
 
     @app.tool(
         "rag_list_share_requests",
-        description="List pending share requests addressed to the current user.",
+        description=(
+            "List pending share requests addressed to the current user "
+            "(documents others shared with you, awaiting accept/decline)."
+        ),
     )
     @_guard
     async def rag_list_share_requests() -> list[dict[str, Any]]:
@@ -216,7 +297,10 @@ def create_app(
         _require_scope("accept")
         return service.list_share_requests(user=_current_user())
 
-    @app.tool("rag_accept_share", description="Accept a pending share request.")
+    @app.tool(
+        "rag_accept_share",
+        description="Accept a pending share request by grant_id (from rag_list_share_requests).",
+    )
     @_guard
     async def rag_accept_share(grant_id: int) -> dict[str, str]:
         """Rag Accept Share."""
@@ -224,7 +308,10 @@ def create_app(
         service.accept_share(user=_current_user(), grant_id=grant_id)
         return {"status": "accepted", "grant_id": str(grant_id)}
 
-    @app.tool("rag_decline_share", description="Decline a pending share request.")
+    @app.tool(
+        "rag_decline_share",
+        description="Decline a pending share request by grant_id.",
+    )
     @_guard
     async def rag_decline_share(grant_id: int) -> dict[str, str]:
         """Rag Decline Share."""
@@ -234,7 +321,10 @@ def create_app(
 
     @app.tool(
         "rag_revoke_share",
-        description="Revoke an accepted share (owner only).",
+        description=(
+            "Revoke an accepted share (owner only): the target user loses "
+            "read access to the document."
+        ),
     )
     @_guard
     async def rag_revoke_share(doc_id: str, target_username: str) -> dict[str, str]:
@@ -318,7 +408,13 @@ def create_app(
         _require_admin()
         return [{"user_id": u.id, "username": u.username} for u in db.list_users()]
 
-    @app.tool("rag_unshare", description="Leave a shared document (grantee only).")
+    @app.tool(
+        "rag_unshare",
+        description=(
+            "Leave a shared document (grantee only): drop read access you "
+            "were granted, without deleting anything."
+        ),
+    )
     @_guard
     async def rag_unshare(doc_id: str) -> dict[str, str]:
         """Rag Unshare."""
