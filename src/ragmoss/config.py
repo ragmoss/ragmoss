@@ -33,6 +33,37 @@ class Settings(BaseSettings):
     qdrant_verify: bool = Field(
         default=True, validation_alias=AliasChoices("QDRANT_VERIFY", "RAG_QDRANT_VERIFY")
     )
+    # Access mode to Qdrant: none (default), api_key (full admin key),
+    # jwt (self-signed, collection-scoped), jwt_token (pre-signed,
+    # e.g. long-lived with value_exists revocation, issued externally).
+    qdrant_auth_mode: str = Field(
+        default="none",
+        validation_alias=AliasChoices("QDRANT_AUTH_MODE", "RAG_QDRANT_AUTH_MODE"),
+    )
+    qdrant_jwt_secret: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("QDRANT_JWT_SECRET", "RAG_QDRANT_JWT_SECRET"),
+    )
+    qdrant_jwt_token: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("QDRANT_JWT_TOKEN", "RAG_QDRANT_JWT_TOKEN"),
+    )
+    qdrant_jwt_ttl_seconds: int = Field(
+        default=3600, gt=0,
+        validation_alias=AliasChoices("QDRANT_JWT_TTL_SECONDS", "RAG_QDRANT_JWT_TTL_SECONDS"),
+    )
+    qdrant_jwt_marker_collection: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("QDRANT_JWT_MARKER_COLLECTION"),
+    )
+    qdrant_jwt_marker_key: str = Field(
+        default="service",
+        validation_alias=AliasChoices("QDRANT_JWT_MARKER_KEY"),
+    )
+    qdrant_jwt_marker_value: str = Field(
+        default="ragmoss",
+        validation_alias=AliasChoices("QDRANT_JWT_MARKER_VALUE"),
+    )
 
     embedding_url: str | None = Field(
         default=None,
@@ -93,6 +124,13 @@ class Settings(BaseSettings):
     max_doc_bytes: int = Field(default=20_971_520, gt=0)
     prefetch_limit: int = Field(default=50, ge=5, le=200)
     share_request_ttl_days: int = Field(default=7, ge=1)
+
+    @field_validator("qdrant_auth_mode")
+    @classmethod
+    def _auth_mode(cls, value: str) -> str:
+        if value not in {"none", "api_key", "jwt", "jwt_token"}:
+            raise ValueError("qdrant_auth_mode must be one of: none, api_key, jwt, jwt_token")
+        return value
 
     @field_validator("embedding_provider")
     @classmethod

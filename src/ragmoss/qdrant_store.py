@@ -7,10 +7,14 @@ user can point at an existing Qdrant (including an enterprise one).
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 
+import jwt as pyjwt
 from qdrant_client import QdrantClient
 from qdrant_client import models as qm
 
@@ -42,6 +46,58 @@ def doc_filter(doc_id: str) -> qm.Filter:
     return qm.Filter(must=[qm.FieldCondition(key="doc_id", match=qm.MatchValue(value=doc_id))])
 
 
+def _auth_mode(settings: Settings) -> str:
+    """Resolve the effective access mode. ``none`` with an API key
+    present falls back to ``api_key`` for backwards compatibility."""
+    mode = settings.qdrant_auth_mode
+    if mode == "none" and settings.qdrant_api_key:
+        return "api_key"
+    return mode
+
+
+def _is_auth_error(exc: Exception) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status in (401, 403):
+        return True
+    text = str(exc)
+    return "401" in text or "403" in text or "Unauthorized" in text or "Forbidden" in text
+
+
+class _JwtProvider:
+    """Signs short-lived, collection-scoped JWTs and refreshes them."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._lock = threading.Lock()
+        self._token: str | None = None
+        self._expires_at: float = 0.0
+
+    def __call__(self) -> str:
+        with self._lock:
+            if self._token is None or time.time() > self._expires_at - 60:
+                self._token = self._sign()
+                self._expires_at = time.time() + self._settings.qdrant_jwt_ttl_seconds
+            return self._token
+
+    def _sign(self) -> str:
+        secret = self._settings.qdrant_jwt_secret
+        if secret is None:
+            raise QdrantError("QDRANT_JWT_SECRET is required for jwt mode")
+        payload: dict[str, Any] = {
+            "exp": int(time.time()) + self._settings.qdrant_jwt_ttl_seconds,
+            "access": [{"collection": self._settings.collection, "access": "rw"}],
+        }
+        if self._settings.qdrant_jwt_marker_collection:
+            payload["value_exists"] = {
+                "collection": self._settings.qdrant_jwt_marker_collection,
+                "matches": [
+                    {"key": self._settings.qdrant_jwt_marker_key,
+                     "value": self._settings.qdrant_jwt_marker_value},
+                ],
+            }
+        return pyjwt.encode(payload, secret.get_secret_value(), algorithm="HS256")
+
+
 class QdrantStore:
     def __init__(self, settings: Settings, client: QdrantClient | None = None) -> None:
         self._settings = settings
@@ -57,22 +113,54 @@ class QdrantStore:
             "timeout": settings.qdrant_timeout,
             "https": parsed.scheme == "https",
         }
-        if settings.qdrant_api_key:
+        mode = _auth_mode(settings)
+        if mode == "api_key":
+            if not settings.qdrant_api_key:
+                raise QdrantError("QDRANT_API_KEY is required for api_key mode")
             kwargs["api_key"] = settings.qdrant_api_key.get_secret_value()
+        elif mode == "jwt_token":
+            if not settings.qdrant_jwt_token:
+                raise QdrantError("QDRANT_JWT_TOKEN is required for jwt_token mode")
+            kwargs["api_key"] = settings.qdrant_jwt_token.get_secret_value()
+        elif mode == "jwt":
+            if not settings.qdrant_jwt_secret:
+                raise QdrantError("QDRANT_JWT_SECRET is required for jwt mode")
+            kwargs["auth_token_provider"] = _JwtProvider(settings)
         if settings.qdrant_tls_ca is not None and not settings.qdrant_tls_ca.exists():
             raise QdrantError(f"Qdrant TLS CA file does not exist: {settings.qdrant_tls_ca}")
         # TLS verification uses the system trust store; a custom CA
         # bundle is installed via the environment (SSL_CERT_FILE).
         return QdrantClient(**kwargs)
 
+    def _run(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        """Run a Qdrant call, turning auth failures into a clear error."""
+        try:
+            return fn(*args, **kwargs)
+        except QdrantError:
+            raise
+        except Exception as exc:
+            if _is_auth_error(exc):
+                raise QdrantError(
+                    "Qdrant rejected the service token (401/403): the token may "
+                    "be revoked or expired. Check QDRANT_JWT_TOKEN / "
+                    "QDRANT_JWT_SECRET and the marker collection."
+                ) from exc
+            raise QdrantError(str(exc)) from exc
+
     def ensure_collection(self, dim: int) -> None:
         if not self._settings.qdrant_url:
             raise QdrantError("QDRANT_URL is not set")
         try:
-            if self._client.collection_exists(self._settings.collection):
+            if self._run(self._client.collection_exists, self._settings.collection):
                 self._validate(dim)
                 return
-            self._client.create_collection(
+            if _auth_mode(self._settings) == "jwt":
+                raise QdrantError(
+                    f"collection {self._settings.collection!r} does not exist and "
+                    "jwt mode is read-write only; create it once with an admin "
+                    "key (api_key mode) or pre-create it in Qdrant"
+                )
+            self._run(self._client.create_collection,
                 collection_name=self._settings.collection,
                 vectors_config={
                     "dense": qm.VectorParams(
@@ -90,7 +178,7 @@ class QdrantStore:
             raise QdrantError(f"failed to provision Qdrant collection: {exc}") from exc
 
     def _validate(self, dim: int) -> None:
-        info = self._client.get_collection(self._settings.collection)
+        info = self._run(self._client.get_collection, self._settings.collection)
         vectors = getattr(info.config.params, "vectors", None)
         if isinstance(vectors, dict):
             dense = vectors.get("dense")
@@ -177,14 +265,16 @@ class QdrantStore:
                         },
                     )
                 )
-            self._client.upsert(
-                collection_name=self._settings.collection, points=points, wait=True
+            self._run(
+                self._client.upsert,
+                collection_name=self._settings.collection, points=points, wait=True,
             )
 
     def search_dense(
         self, *, query_vector: list[float], flt: qm.Filter, limit: int
     ) -> list[dict[str, Any]]:
-        response = self._client.query_points(
+        response = self._run(
+            self._client.query_points,
             collection_name=self._settings.collection,
             query=query_vector,
             using="dense",
@@ -198,7 +288,8 @@ class QdrantStore:
     def search_text(
         self, *, query_text: str, flt: qm.Filter, limit: int
     ) -> list[dict[str, Any]]:
-        response = self._client.query_points(
+        response = self._run(
+            self._client.query_points,
             collection_name=self._settings.collection,
             query=qm.TextQuery(text=query_text),
             using="text",
@@ -218,7 +309,8 @@ class QdrantStore:
         limit: int,
         prefetch_limit: int,
     ) -> list[dict[str, Any]]:
-        response = self._client.query_points(
+        response = self._run(
+            self._client.query_points,
             collection_name=self._settings.collection,
             query=qm.FusionQuery(fusion=qm.Fusion.RRF),
             prefetch=[
@@ -257,14 +349,14 @@ class QdrantStore:
         return hits
 
     def delete_by_doc(self, doc_id: str) -> None:
-        self._client.delete(
+        self._run(self._client.delete,
             collection_name=self._settings.collection,
             points_selector=qm.FilterSelector(filter=doc_filter(doc_id)),
             wait=True,
         )
 
     def set_owners(self, doc_id: str, owners: list[str]) -> None:
-        self._client.set_payload(
+        self._run(self._client.set_payload,
             collection_name=self._settings.collection,
             payload={"owners": list(owners)},
             points=qm.FilterSelector(filter=doc_filter(doc_id)),
@@ -272,7 +364,7 @@ class QdrantStore:
         )
 
     def set_shared_with(self, doc_id: str, shared_with: list[str]) -> None:
-        self._client.set_payload(
+        self._run(self._client.set_payload,
             collection_name=self._settings.collection,
             payload={"shared_with": list(shared_with)},
             points=qm.FilterSelector(filter=doc_filter(doc_id)),

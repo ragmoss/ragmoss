@@ -27,7 +27,12 @@ Secrets are environment-only and are never accepted as CLI flags.
 
 | Variable | Type | Meaning |
 |---|---|---|
-| `QDRANT_API_KEY` | secret | Qdrant API key. Environment-only: never pass it as a flag. |
+| `QDRANT_AUTH_MODE` | string | `none`, `api_key`, `jwt`, or `jwt_token`. Default `none`. |
+| `QDRANT_API_KEY` | secret | Full admin key, used in `api_key` mode. Environment-only. |
+| `QDRANT_JWT_SECRET` | secret | Signing secret for `jwt` mode (self-signed, collection-scoped, refreshed before expiry). |
+| `QDRANT_JWT_TOKEN` | secret | Pre-signed long-lived token for `jwt_token` mode, used as-is as the API key. |
+| `QDRANT_JWT_TTL_SECONDS` | int | Lifetime of self-signed JWTs (default `3600`). |
+| `QDRANT_JWT_MARKER_COLLECTION` | string | Optional `value_exists` registry collection for revocable JWTs. |
 | `EMBEDDING_API_KEY` | secret | Embedding service API key, if the service requires one. |
 | `RAG_ADMIN_TOKEN` | secret | Startup admin token. Enables `admin_*` MCP tools; never stored in the database. |
 | `QDRANT_TLS_CA` | path | Custom CA bundle for Qdrant TLS verification. |
