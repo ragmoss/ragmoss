@@ -376,7 +376,9 @@ def build_parser() -> argparse.ArgumentParser:
     init_cmd.set_defaults(func=_cmd_qdrant_init)
 
     version = sub.add_parser("version")
-    version.set_defaults(func=lambda _args: print("ragmoss 0.1.0") or 0)
+    from . import __version__
+
+    version.set_defaults(func=lambda _args: print(f"ragmoss {__version__}") or 0)
     return parser
 
 
