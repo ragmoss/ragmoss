@@ -51,12 +51,13 @@ dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96
 .tokenbox{display:flex;gap:8px;align-items:center;margin:10px 0}
 .tokenbox input{margin:0;flex:1;font-family:ui-monospace,monospace}
 .field-label{display:block;margin:14px 0 4px;font-size:14px;color:var(--muted)}
-#toast{position:fixed;left:50%;top:24px;transform:translate(-50%,-8px);background:var(--accent);color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
-#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-8px);background:var(--accent);color:#fff;padding:12px 22px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
+#toast.show{opacity:1;transform:translate(-50%,-50%)}
+#toast.error{background:var(--danger)}
 </style>
 """
 
-_LOGO = '<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" rx="14" fill="#0f172a"/><rect x="12" y="14" width="30" height="6" rx="3" fill="#22d3ee"/><rect x="12" y="25" width="22" height="6" rx="3" fill="#38bdf8"/><rect x="12" y="36" width="14" height="6" rx="3" fill="#7dd3fc"/><circle cx="44" cy="42" r="9" fill="none" stroke="#22d3ee" stroke-width="4"/><line x1="51" y1="49" x2="58" y2="56" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/></svg>'
+_LOGO = '<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" rx="14" fill="#2f6f5e"/><rect x="12" y="14" width="30" height="6" rx="3" fill="#faf6ef"/><rect x="12" y="25" width="22" height="6" rx="3" fill="#d9e8dd"/><rect x="12" y="36" width="14" height="6" rx="3" fill="#faf6ef"/><circle cx="44" cy="42" r="9" fill="none" stroke="#faf6ef" stroke-width="4"/><line x1="51" y1="49" x2="58" y2="56" stroke="#faf6ef" stroke-width="4" stroke-linecap="round"/></svg>'
 
 _USER_HTML = """
 <!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"><title>Ragmoss</title>
@@ -101,10 +102,16 @@ _USER_HTML = """
 <form id="delForm2"><label>Confirmation <input name="confirm"></label>
 <button type="submit" class="danger">Delete account</button> <button type="button" onclick="closeDialog('delConfirmDialog')">Cancel</button></form></dialog>
 <script>
+function showToast(msg, isError=false) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = msg; toast.classList.toggle('error', isError); toast.classList.add('show');
+  clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => toast.classList.remove('show'), isError ? 2500 : 1000);
+}
 async function api(path, opts={}) {
   const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
   const data = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(data.detail || r.statusText);
+  if (!r.ok) { showToast(data.detail || r.statusText, true); throw new Error(data.detail || r.statusText); }
   return data;
 }
 let csrf = '';
@@ -123,7 +130,7 @@ document.getElementById('issueBtn').addEventListener('click', () => document.get
 document.getElementById('pwBtn').addEventListener('click', () => document.getElementById('pwDialog').showModal());
 document.getElementById('delBtn').addEventListener('click', () => document.getElementById('delDialog').showModal());
 document.getElementById('issueForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  if ([...f.getAll('scopes')].length === 0) { alert('Select at least one scope'); return; }
+  if ([...f.getAll('scopes')].length === 0) { showToast('Select at least one scope', true); return; }
   const d = await api('/ui/api/tokens', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({label: f.get('label'), scopes: [...f.getAll('scopes')]})});
   closeDialog('issueDialog'); currentToken = d.token;
   const el = document.getElementById('tokenValue'); el.type = 'password'; el.value = d.token;
@@ -132,12 +139,11 @@ document.getElementById('eyeBtn').addEventListener('click', () => {
   const el = document.getElementById('tokenValue'); el.type = el.type === 'password' ? 'text' : 'password';
   document.getElementById('eyeBtn').textContent = el.type === 'password' ? 'Show' : 'Hide'; });
 document.getElementById('copyBtn').addEventListener('click', async () => { await navigator.clipboard.writeText(currentToken);
-  const toast = document.getElementById('toast'); toast.textContent = 'Copied!'; toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 1000); });
+  showToast('Copied!'); });
 document.getElementById('pwForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   if (f.get('new') !== f.get('confirm')) { alert('New passwords do not match'); return; }
   await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})});
-  closeDialog('pwDialog'); alert('Password changed'); });
+  closeDialog('pwDialog'); showToast('Password changed'); });
 let delPassword = '';
 document.getElementById('delForm1').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   await api('/ui/api/delete-account/check-password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({password: f.get('password')})});
@@ -176,10 +182,16 @@ _ADMIN_HTML = """
 <form id="delForm"><label>Confirmation <input name="confirm"></label>
 <button type="submit" class="danger">Delete</button> <button type="button" onclick="closeDialog('delDialog')">Cancel</button></form></dialog>
 <script>
+function showToast(msg, isError=false) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = msg; toast.classList.toggle('error', isError); toast.classList.add('show');
+  clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => toast.classList.remove('show'), isError ? 2500 : 1000);
+}
 async function api(path, opts={}) {
   const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
   const data = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(data.detail || r.statusText);
+  if (!r.ok) { showToast(data.detail || r.statusText, true); throw new Error(data.detail || r.statusText); }
   return data;
 }
 let csrf = '';

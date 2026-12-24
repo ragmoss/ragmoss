@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title>agentic-rag logo</title>
-  <rect width="64" height="64" rx="14" fill="#0f172a"/>
-  <rect x="12" y="14" width="30" height="6" rx="3" fill="#22d3ee"/>
-  <rect x="12" y="25" width="22" height="6" rx="3" fill="#38bdf8"/>
-  <rect x="12" y="36" width="14" height="6" rx="3" fill="#7dd3fc"/>
-  <circle cx="44" cy="42" r="9" fill="none" stroke="#22d3ee" stroke-width="4"/>
-  <line x1="51" y1="49" x2="58" y2="56" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/>
+  <title>ragmoss logo</title>
+  <rect width="64" height="64" rx="14" fill="#2f6f5e"/>
+  <rect x="12" y="14" width="30" height="6" rx="3" fill="#faf6ef"/>
+  <rect x="12" y="25" width="22" height="6" rx="3" fill="#d9e8dd"/>
+  <rect x="12" y="36" width="14" height="6" rx="3" fill="#faf6ef"/>
+  <circle cx="44" cy="42" r="9" fill="none" stroke="#faf6ef" stroke-width="4"/>
+  <line x1="51" y1="49" x2="58" y2="56" stroke="#faf6ef" stroke-width="4" stroke-linecap="round"/>
 </svg>
