@@ -358,11 +358,10 @@ class Database:
         return json.loads(row["scopes_json"])
 
     def revoke_token(self, token_id: int) -> bool:
-        """Revoke Token."""
+        """Delete a token row entirely (revocation is permanent)."""
         with self._lock:
             cur = self._conn.execute(
-                "UPDATE tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
-                (_now(), token_id),
+                "DELETE FROM tokens WHERE id = ?", (token_id,)
             )
             self._conn.commit()
         return cur.rowcount == 1
@@ -371,7 +370,7 @@ class Database:
         """List Tokens."""
         query = (
             "SELECT id, user_id, label, created_at, expires_at, revoked_at, scopes_json, prefix"
-            " FROM tokens WHERE user_id = ? ORDER BY id"
+            " FROM tokens WHERE user_id = ? ORDER BY id DESC"
         )
         params: tuple[Any, ...] = (user_id,) if user_id else ()
         if not user_id:

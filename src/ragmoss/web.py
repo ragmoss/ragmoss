@@ -69,12 +69,12 @@ _USER_HTML = """
 <button type="submit">Login</button></form></section>
 <section id="app" hidden>
 <div class="card"><h2>My tokens</h2><div id="tokens"></div>
-<button id="issueBtn">Issue token</button></div>
+<button id="issueBtn">Create new token</button></div>
 <div class="card row">
 <button id="pwBtn" class="ghost">Change password</button>
 <button id="delBtn" class="danger">Delete account</button>
 </div></section>
-<dialog id="issueDialog"><h2>Issue token</h2>
+<dialog id="issueDialog"><h2>Create new token</h2>
 <form id="issueForm"><div class="checks">
 """ + "".join(
     f'<label><input type="checkbox" name="scopes" value="{s}"> {s}</label>' for s in __import__("ragmoss.passwords", fromlist=["ALL_SCOPES"]).ALL_SCOPES
@@ -313,7 +313,7 @@ def register_web_routes(
         ):
             return _error(RagError("login required"), status=401)
         payload = await request.json()
-        scopes = payload.get("scopes") or list(ALL_SCOPES)
+        scopes = payload["scopes"] if "scopes" in payload else list(ALL_SCOPES)
         if not set(scopes) <= set(ALL_SCOPES):
             return _error(RagError("unknown scope"), status=400)
         token = RagService.generate_token()
