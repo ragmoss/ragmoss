@@ -45,7 +45,9 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--max-doc-bytes", dest="max_doc_bytes", type=int, help="Max raw document bytes"
     )
     parser.add_argument("--prefetch-limit", dest="prefetch_limit", type=int, help="Prefetch limit")
-    parser.add_argument("--qdrant-auth-mode", dest="qdrant_auth_mode", help="none|api_key|jwt|jwt_token")
+    parser.add_argument(
+        "--qdrant-auth-mode", dest="qdrant_auth_mode", help="none|api_key|jwt|jwt_token"
+    )
     parser.add_argument(
         "--qdrant-jwt-ttl-seconds", dest="qdrant_jwt_ttl_seconds", type=int, help="JWT lifetime"
     )
@@ -56,7 +58,8 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--session-ttl-minutes", dest="session_ttl_minutes", type=int, help="Web UI session TTL"
     )
     parser.add_argument(
-        "--admin-session-ttl-minutes", dest="admin_session_ttl_minutes", type=int, help="Admin session TTL"
+        "--admin-session-ttl-minutes", dest="admin_session_ttl_minutes",
+        type=int, help="Admin session TTL",
     )
 
 
