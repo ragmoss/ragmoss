@@ -164,6 +164,28 @@ def _cmd_tokens(args: argparse.Namespace) -> int:
         db.close()
 
 
+def _cmd_ingest(args: argparse.Namespace) -> int:
+    settings = build_settings()
+    db = _open_db(settings)
+    try:
+        user = db.get_user_by_username(args.user)
+        if user is None:
+            print(f"User {args.user} not found", file=sys.stderr)
+            return 1
+        tags = [t.strip() for t in args.tags.split(",") if t.strip()] if args.tags else None
+        result = asyncio.run(
+            RagService(settings, db, QdrantStore(settings), build_embedding_client(settings))
+            .ingest_file(
+                user=user, path=Path(args.path), space=args.space,
+                title=args.title, source=args.source, tags=tags,
+            )
+        )
+        print(f"Ingested {args.path}: doc_id={result.doc_id} chunks={result.chunks} dedup={result.deduplicated}")
+        return 0
+    finally:
+        db.close()
+
+
 def _cmd_qdrant_init(args: argparse.Namespace) -> int:
     settings = build_settings()
     settings.require_serving()
@@ -209,6 +231,15 @@ def build_parser() -> argparse.ArgumentParser:
     revoke.set_defaults(func=_cmd_tokens)
     tlist = token_sub.add_parser("list")
     tlist.set_defaults(func=_cmd_tokens)
+
+    ingest = sub.add_parser("ingest", help="Ingest a file (.txt, .md, .pdf, .docx, .odt, .html, .epub)")
+    ingest.add_argument("path")
+    ingest.add_argument("--space", required=True)
+    ingest.add_argument("--user", required=True, help="Username the file is ingested as")
+    ingest.add_argument("--title", default=None)
+    ingest.add_argument("--source", default=None)
+    ingest.add_argument("--tags", default=None, help="Comma-separated tags")
+    ingest.set_defaults(func=_cmd_ingest)
 
     qdrant = sub.add_parser("qdrant")
     qdrant_sub = qdrant.add_subparsers(dest="action", required=True)

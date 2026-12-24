@@ -35,11 +35,11 @@ class FakeQdrant:
         self.ensured_dim = dim
 
     def upsert_chunks(self, *, doc_id, space, title, source, tags, owners, shared_with, chunks):
-        for index, (text, vector, heading_path) in enumerate(chunks):
+        for index, (text, vector, heading_path, page) in enumerate(chunks):
             point_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{index}")
             self.points[point_id] = {
                 "doc_id": doc_id, "chunk_index": index, "text": text,
-                "heading_path": list(heading_path), "space": space,
+                "heading_path": list(heading_path), "page": page, "space": space,
                 "title": title, "vector": vector, "owners": list(owners),
                 "shared_with": list(shared_with),
             }

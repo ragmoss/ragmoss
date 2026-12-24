@@ -131,6 +131,7 @@ class ChunkRow:
     chunk_index: int
     text: str
     heading_path: tuple[str, ...] = field(default_factory=tuple)
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,12 @@ class Database:
             with self._lock:
                 self._conn.executescript(_SCHEMA)
                 self._conn.execute("PRAGMA user_version = 1")
+                self._conn.commit()
+                version = 1
+        if version < 2:
+            with self._lock:
+                self._conn.execute("ALTER TABLE chunks ADD COLUMN page INTEGER")
+                self._conn.execute("PRAGMA user_version = 2")
                 self._conn.commit()
 
     def close(self) -> None:
@@ -298,10 +305,13 @@ class Database:
         with self._lock:
             self._conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
             self._conn.executemany(
-                "INSERT INTO chunks (doc_id, chunk_index, text, heading_path_json)"
-                " VALUES (?, ?, ?, ?)",
+                "INSERT INTO chunks (doc_id, chunk_index, text, heading_path_json, page)"
+                " VALUES (?, ?, ?, ?, ?)",
                 [
-                    (c.doc_id, c.chunk_index, c.text, json.dumps(list(c.heading_path)))
+                    (
+                        c.doc_id, c.chunk_index, c.text,
+                        json.dumps(list(c.heading_path)), c.page,
+                    )
                     for c in chunks
                 ],
             )
@@ -323,13 +333,13 @@ class Database:
 
     def get_chunks(self, doc_id: str) -> list[ChunkRow]:
         rows = self._conn.execute(
-            "SELECT doc_id, chunk_index, text, heading_path_json FROM chunks"
+            "SELECT doc_id, chunk_index, text, heading_path_json, page FROM chunks"
             " WHERE doc_id = ? ORDER BY chunk_index",
             (doc_id,),
         ).fetchall()
         return [
             ChunkRow(doc_id=r["doc_id"], chunk_index=r["chunk_index"], text=r["text"],
-                     heading_path=tuple(json.loads(r["heading_path_json"])))
+                     heading_path=tuple(json.loads(r["heading_path_json"])), page=r["page"])
             for r in rows
         ]
 

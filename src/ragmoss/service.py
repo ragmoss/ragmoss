@@ -133,27 +133,93 @@ class RagService:
                 text, chunk_chars=self.settings.chunk_chars,
                 overlap_chars=self.settings.overlap_chars,
             )
-            vectors = await self.embedding.embed([c.embed_text for c in chunks])
-            if len(vectors) != len(chunks):
-                raise ValueError("embedding service returned the wrong number of vectors")
-            self.db.replace_chunks(
-                doc_id,
-                [ChunkRow(doc_id=doc_id, chunk_index=i, text=c.text,
-                          heading_path=c.heading_path) for i, c in enumerate(chunks)],
+            await self._embed_and_index(
+                doc_id, chunks, space=space.strip(), title=title,
+                source=source, tags=tags or [], shared_with=[],
             )
-            await asyncio.to_thread(
-                self.qdrant.upsert_chunks,
-                doc_id=doc_id, space=space.strip(), title=title, source=source,
-                tags=tags or [], owners=self.db.owners_of(doc_id),
-                shared_with=[], chunks=[
-                    (c.text, vectors[i], c.heading_path) for i, c in enumerate(chunks)
-                ],
-            )
-            self.db.set_status(doc_id, "indexed")
         except Exception:
             # Leave the document pending so startup reconciliation retries it.
             raise
         self._audit(user.id, "rag_store", {"doc_id": doc_id, "chunks": len(chunks)})
+        return StoreResult(doc_id=doc_id, deduplicated=False, chunks=len(chunks))
+
+    async def _embed_and_index(
+        self, doc_id: str, chunks: list, *, space: str, title: str | None,
+        source: str | None, tags: list[str], shared_with: list[str],
+    ) -> None:
+        vectors = await self.embedding.embed([c.embed_text for c in chunks])
+        if len(vectors) != len(chunks):
+            raise ValueError("embedding service returned the wrong number of vectors")
+        self.db.replace_chunks(
+            doc_id,
+            [ChunkRow(doc_id=doc_id, chunk_index=i, text=c.text,
+                      heading_path=c.heading_path, page=c.page)
+             for i, c in enumerate(chunks)],
+        )
+        await asyncio.to_thread(
+            self.qdrant.upsert_chunks,
+            doc_id=doc_id, space=space, title=title, source=source,
+            tags=tags, owners=self.db.owners_of(doc_id),
+            shared_with=shared_with, chunks=[
+                (c.text, vectors[i], c.heading_path, c.page) for i, c in enumerate(chunks)
+            ],
+        )
+        self.db.set_status(doc_id, "indexed")
+
+    async def ingest_file(
+        self,
+        *,
+        user: User,
+        path: Path,
+        space: str,
+        title: str | None = None,
+        source: str | None = None,
+        tags: list[str] | None = None,
+    ) -> StoreResult:
+        """Ingest a file (CLI only). PDF chunks keep their page number."""
+        from .parsing import parse_file
+
+        if not space.strip():
+            raise ValidationError("space must not be empty")
+        pages = parse_file(path, max_doc_bytes=self.settings.max_doc_bytes)
+        full_text = "\n\n".join(text for _page, text in pages)
+        if len(full_text) > self.settings.max_doc_chars:
+            raise ValidationError(
+                f"document exceeds max_doc_chars ({self.settings.max_doc_chars})"
+            )
+        digest = content_hash(full_text)
+        existing = self.db.find_by_hash(
+            content_hash=digest, embedding_model=self.settings.embedding_model
+        )
+        if existing is not None:
+            self.db.add_owner(existing.doc_id, user.id)
+            self.qdrant.set_owners(existing.doc_id, self.db.owners_of(existing.doc_id))
+            self._audit(user.id, "rag_ingest", {"doc_id": existing.doc_id, "deduplicated": True})
+            return StoreResult(doc_id=existing.doc_id, deduplicated=True, chunks=0)
+        doc_id = str(uuid4())
+        self.db.insert_document_pending(
+            doc_id=doc_id, content_hash=digest,
+            embedding_model=self.settings.embedding_model,
+            embedding_dim=self.settings.embedding_dim or 1024,
+            space=space.strip(), title=title or path.stem,
+            source=source or str(path), tags=tags or [],
+            text=normalize_text(full_text),
+        )
+        self.db.add_owner(doc_id, user.id)
+        chunks = []
+        for page, page_text in pages:
+            for chunk in chunk_text(
+                page_text, chunk_chars=self.settings.chunk_chars,
+                overlap_chars=self.settings.overlap_chars,
+            ):
+                chunks.append(
+                    type(chunk)(text=chunk.text, heading_path=chunk.heading_path, page=page)
+                )
+        await self._embed_and_index(
+            doc_id, chunks, space=space.strip(), title=title or path.stem,
+            source=source or str(path), tags=tags or [], shared_with=[],
+        )
+        self._audit(user.id, "rag_ingest", {"doc_id": doc_id, "chunks": len(chunks)})
         return StoreResult(doc_id=doc_id, deduplicated=False, chunks=len(chunks))
 
     async def reconcile_pending(self) -> int:
@@ -165,21 +231,11 @@ class RagService:
                     doc.text, chunk_chars=self.settings.chunk_chars,
                     overlap_chars=self.settings.overlap_chars,
                 )
-                vectors = await self.embedding.embed([c.embed_text for c in chunks])
-                self.db.replace_chunks(
-                    doc.doc_id,
-                    [ChunkRow(doc_id=doc.doc_id, chunk_index=i, text=c.text,
-                               heading_path=c.heading_path) for i, c in enumerate(chunks)],
+                await self._embed_and_index(
+                    doc.doc_id, chunks, space=doc.space, title=doc.title,
+                    source=doc.source, tags=doc.tags,
+                    shared_with=self.db.accepted_grantees(doc.doc_id),
                 )
-                await asyncio.to_thread(
-                    self.qdrant.upsert_chunks,
-                    doc_id=doc.doc_id, space=doc.space, title=doc.title, source=doc.source,
-                    tags=doc.tags, owners=self.db.owners_of(doc.doc_id),
-                    shared_with=self.db.accepted_grantees(doc.doc_id), chunks=[
-                        (c.text, vectors[i], c.heading_path) for i, c in enumerate(chunks)
-                    ],
-                )
-                self.db.set_status(doc.doc_id, "indexed")
                 recovered += 1
             except Exception:  # nosec B112 - best-effort reconciliation, retry next start
                 continue
@@ -259,7 +315,7 @@ class RagService:
             "source": doc.source, "tags": doc.tags, "text": doc.text,
             "chunks": [
                 {"chunk_index": c.chunk_index, "text": c.text,
-                 "heading_path": list(c.heading_path)}
+                 "heading_path": list(c.heading_path), "page": c.page}
                 for c in chunks
             ],
         }

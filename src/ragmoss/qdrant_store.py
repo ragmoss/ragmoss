@@ -123,6 +123,10 @@ class QdrantStore:
             field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
         )
         client.create_payload_index(
+            collection_name=name, field_name="page",
+            field_schema=qm.IntegerIndexParams(type=qm.IntegerIndexType.INTEGER),
+        )
+        client.create_payload_index(
             collection_name=name, field_name="chunk_index",
             field_schema=qm.IntegerIndexParams(type=qm.IntegerIndexType.INTEGER),
         )
@@ -146,13 +150,13 @@ class QdrantStore:
         tags: list[str],
         owners: list[str],
         shared_with: list[str],
-        chunks: list[tuple[str, list[float], tuple[str, ...]]],
+        chunks: list[tuple[str, list[float], tuple[str, ...], int | None]],
     ) -> None:
         batch_size = 128
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
             points = []
-            for offset, (text, vector, heading_path) in enumerate(batch):
+            for offset, (text, vector, heading_path, page) in enumerate(batch):
                 index = start + offset
                 points.append(
                     qm.PointStruct(
@@ -163,6 +167,7 @@ class QdrantStore:
                             "chunk_index": index,
                             "text": text,
                             "heading_path": list(heading_path),
+                            "page": page,
                             "space": space,
                             "title": title,
                             "source": source,

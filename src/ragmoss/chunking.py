@@ -19,6 +19,7 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+")
 class Chunk:
     text: str
     heading_path: tuple[str, ...] = field(default_factory=tuple)
+    page: int | None = None
 
     @property
     def embed_text(self) -> str:

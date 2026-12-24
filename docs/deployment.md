@@ -43,6 +43,18 @@ Set `EMBEDDING_BASE_URL` to the service URL and
 `EMBEDDING_MODEL` to the model id. TEI works the same way via
 its OpenAI-compatible endpoint.
 
+## File ingestion (CLI)
+
+```bash
+ragmoss ingest paper.pdf --space research --user alice
+ragmoss ingest notes.docx --space notes --user alice --title "Notes"
+```
+
+Supported: `.txt`, `.md` (direct), `.pdf` (PyMuPDF, chunks keep
+their page number), `.docx`, `.odt`, `.html`, `.epub` (via
+pandoc). Ingestion is deduplicated by content hash like
+`rag_store`. Pandoc must be installed for office formats.
+
 ## Enterprise / BYO Qdrant
 
 Point `QDRANT_URL` at an existing Qdrant cluster. Use TLS
