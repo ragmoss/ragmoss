@@ -6,31 +6,116 @@ from arguments. Admin tools require the startup admin token
 
 ## Storage and retrieval
 
-| Tool | Arguments | Behaviour |
-|---|---|---|
-| `rag_store` | `text`, `space`, `title?`, `source?`, `tags?` | Chunk, embed, index. Identical text is deduplicated; a second uploader becomes a co-owner. |
-| `rag_search` | `query`, `space?`, `top_k=10`, `mode=hybrid` | `hybrid` (dense + BM25 via RRF), `dense`, or `keyword`. `top_k` is clamped to 20. |
-| `rag_list_spaces` | — | Spaces visible to the caller. |
-| `rag_list_documents` | `space?` | Documents visible to the caller. |
-| `rag_get_document` | `doc_id` | Full document, if visible. |
-| `rag_delete` | `doc_id` | Owner only. Removes the caller's ownership; the last owner deletes the document. |
-| `rag_stats` | — | Document/chunk counts per visible space. |
+### `rag_store`
+
+Store text in a space. The text is chunked (recursive structural
+chunking, ~800 characters), embedded, and indexed. Identical text
+is deduplicated; a second uploader becomes a co-owner.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `text` | string | yes | Text to store. Limited by `max_doc_chars`. |
+| `space` | string | yes | Category, e.g. `ai-articles`. |
+| `title` | string | no | Display title. |
+| `source` | string | no | Where the text came from (URL, file name). |
+| `tags` | list[string] | no | Free-form tags. |
+
+Returns `doc_id`, `deduplicated`, `chunks`.
+
+### `rag_search`
+
+Search stored knowledge.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | Search query. |
+| `space` | string | no | Restrict to one space. |
+| `top_k` | int | no (default `10`) | Results to return, clamped to 1–20. |
+| `mode` | string | no (default `hybrid`) | `hybrid` (dense + BM25 via RRF), `dense`, or `keyword`. |
+
+### `rag_list_spaces`
+
+List spaces visible to the caller. No arguments.
+
+### `rag_list_documents`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `space` | string | no | Only documents in this space. |
+
+### `rag_get_document`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `doc_id` | string | yes | Document id. Visible documents only. |
+
+### `rag_delete`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `doc_id` | string | yes | Document id. Owner only. Removes the caller's ownership; the last owner deletes the document. |
+
+### `rag_stats`
+
+Counts of visible documents and chunks per space. No arguments.
 
 ## Sharing
 
-| Tool | Behaviour |
-|---|---|
-| `rag_share` | Owner asks another user for access (status `pending`). |
-| `rag_list_share_requests` | Pending requests addressed to the caller. |
-| `rag_accept_share` / `rag_decline_share` | Confirm or refuse a request. |
-| `rag_revoke_share` | Owner revokes an accepted share. |
-| `rag_unshare` | Grantee leaves a shared document. |
+### `rag_share`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `doc_id` | string | yes | Document id. Owner only. |
+| `target_username` | string | yes | User to ask for access. Status becomes `pending`. |
+
+### `rag_list_share_requests`
+
+Pending requests addressed to the caller. No arguments.
+
+### `rag_accept_share` / `rag_decline_share`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `grant_id` | int | yes | Grant id from `rag_list_share_requests`. |
+
+### `rag_revoke_share`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `doc_id` | string | yes | Document id. Owner only. |
+| `target_username` | string | yes | User whose access to revoke. |
+
+### `rag_unshare`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `doc_id` | string | yes | Leave a shared document (grantee only). |
 
 ## Admin (startup admin token only)
 
-| Tool | Behaviour |
-|---|---|
-| `admin_create_user` | Create a user. |
-| `admin_issue_token` | Issue a token, shown once. |
-| `admin_list_users` | List users. |
-| `admin_delete_user` | Delete a user; shared documents are transferred to grantees as co-owners. With `delete_documents=true`, sole-owner documents are also deleted from Qdrant. |
+### `admin_create_user`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `username` | string | yes | New username. |
+
+### `admin_issue_token`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `username` | string | yes | Token owner. |
+| `label` | string | no | Human-readable label. |
+| `expires_days` | int | no | Expiry in days; omit for no expiry. |
+
+Returns the token, shown once.
+
+### `admin_list_users`
+
+List users. No arguments.
+
+### `admin_delete_user`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `username` | string | yes | User to delete. |
+| `delete_documents` | bool | no (default `false`) | Also delete sole-owner documents from Qdrant and SQLite. By default, shared documents are transferred to grantees as co-owners. |

@@ -3,21 +3,54 @@
 ## Local
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
 ```
 
 The compose file contains only `rag-mcp`. Start Qdrant separately
-(see `qdrant-example.yml`) and an embedding service (vLLM or TEI).
+and an embedding service (vLLM or TEI).
+
+### Qdrant (local example)
+
+The full example is in
+[`qdrant-example.yml`](qdrant-example.yml). The essentials:
+
+```yaml
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    environment:
+      QDRANT__SERVICE__API_KEY: "${QDRANT_API_KEY:-change-me}"
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+```
+
+Qdrant must be version **1.20 or newer** (BM25 text index).
+On startup the service creates and validates its collection
+(dense size, BM25 text index, payload indexes).
+
+### Embedding service
+
+```bash
+# vLLM
+vllm serve Qwen/Qwen3-Embedding-0.6B --runner pooling --port 8001
+```
+
+Set `EMBEDDING_BASE_URL` to the service URL and
+`EMBEDDING_MODEL` to the model id. TEI works the same way via
+its OpenAI-compatible endpoint.
 
 ## Enterprise / BYO Qdrant
 
-Point `QDRANT_URL` at an existing Qdrant cluster. On startup the
-service creates and validates its collection (dense size, BM25 text
-index, payload indexes). Use TLS (`https://` URLs) and an API key.
+Point `QDRANT_URL` at an existing Qdrant cluster. Use TLS
+(`https://` URLs) and an API key. The service provisions only
+its own collection; it never touches other collections.
 
 ## TLS
 
-Either pass `--tls-cert` / `--tls-key` to `rag-mcp serve`, or put a
-reverse proxy (Caddy/Nginx) in front. See `operations.md` for a
-sample Caddyfile.
+Either pass `--tls-cert` / `--tls-key` to `rag-mcp serve`, or put
+a reverse proxy (Caddy/Nginx) in front. See
+[Operations](operations.md) for a sample Caddyfile.
