@@ -31,6 +31,7 @@ _USER_HTML = """
 <h2>Your tokens</h2>
 <ul id="tokens"></ul>
 <form id="issueForm"><fieldset><legend>Scopes</legend>
+</fieldset>
 """
 _ADMIN_HTML = """
 <!doctype html><meta charset="utf-8"><title>Ragmoss admin</title>
@@ -76,6 +77,12 @@ def _user_html() -> str:
 <form id="delForm"><label>Password <input name="password" type="password"></label>
 <label>Confirmation <input name="confirm"></label><button>Delete my account</button></form>
 <script>
+async function api(path, opts={}) {
+  const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
+  const data = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
 let csrf = '';
 async function login(e){ e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/ui/api/login', {method:'POST', body: JSON.stringify({username: f.get('username'), password: f.get('password')})});
