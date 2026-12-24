@@ -1,5 +1,31 @@
 # Operations
 
+## Deployment topology
+
+```mermaid
+flowchart TB
+    subgraph Host["Host"]
+        Compose["docker compose<br/><i>rag-mcp only</i>"]
+        Vol[("Volume: rag_data<br/><i>SQLite</i>")]
+        Compose --> Vol
+    end
+
+    PI["pi / agent"] -->|"MCP, Bearer token"| Proxy["Reverse proxy (TLS)<br/><i>or direct :8000</i>"]
+    Proxy --> Compose
+    Compose -->|"QDRANT_URL"| Qdr["Qdrant<br/><i>separate, ≥ 1.20</i>"]
+    Compose -->|"EMBEDDING_BASE_URL"| Emb["Embedding service<br/><i>vLLM / TEI, GPU</i>"]
+    Qdr --> QVol[("Volume: qdrant_storage")]
+    Mon["Monitoring<br/><i>/health · /metrics</i>"] -.-> Compose
+    Mon -.-> Qdr
+    Backup["Backup<br/><i>SQLite snapshot + Qdrant snapshot</i>"] -.-> Vol
+    Backup -.-> Qdr
+```
+
+The compose file ships only `rag-mcp`. Qdrant and the embedding
+service are external by design, so an enterprise deployment can
+point `QDRANT_URL` at an existing cluster. The `rag_data` volume
+holds the only state the service owns.
+
 ## Backups
 
 - SQLite: stop the service and copy the `rag_data` volume, or use
