@@ -105,6 +105,8 @@ _USER_HTML = """
 function showToast(msg, isError=false) {
   const toast = document.getElementById('toast');
   if (!toast) return;
+  const openDialog = document.querySelector('dialog[open]');
+  if (openDialog && toast.parentElement !== openDialog) openDialog.appendChild(toast);
   toast.textContent = msg; toast.classList.toggle('error', isError); toast.classList.add('show');
   clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => toast.classList.remove('show'), isError ? 2500 : 1000);
 }
@@ -123,8 +125,10 @@ async function login(e){ e.preventDefault(); const f = new FormData(e.target);
   csrf = d.csrf; currentUsername = d.username; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadTokens(); }
 async function loadTokens(){ const ts = await api('/ui/api/tokens');
   document.getElementById('tokens').innerHTML = '<table><thead><tr><th>Prefix</th><th>Label</th><th>Scopes</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>' +
-    ts.map(t => `<tr><td><code>${t.prefix||'—'}</code></td><td>${t.label||'—'}</td><td>${(t.scopes||['all']).join(', ')}</td><td>${t.created_at||''}</td><td>${t.revoked_at?'revoked':'active'}</td><td><button class="ghost" onclick="revoke(${t.id})">Revoke</button></td></tr>`).join('') + '</tbody></table>'; }
-async function revoke(id){ await api(`/ui/api/tokens/${id}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}}); loadTokens(); }
+    ts.map(t => `<tr><td><code>${t.prefix||'—'}</code></td><td>${t.label||'—'}</td><td>${(t.scopes||['all']).join(', ')}</td><td>${t.created_at||''}</td><td>${t.revoked_at?'revoked':'active'}</td><td><button class="ghost" onclick="askRevoke(${t.id})">Revoke</button></td></tr>`).join('') + '</tbody></table>'; }
+let pendingRevokeId = null;
+function askRevoke(id){ pendingRevokeId = id; document.getElementById('revokeDialog').showModal(); }
+async function doRevoke(){ await api(`/ui/api/tokens/${pendingRevokeId}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}}); closeDialog('revokeDialog'); showToast('Token revoked'); loadTokens(); }
 document.getElementById('loginForm').addEventListener('submit', login);
 document.getElementById('issueBtn').addEventListener('click', () => document.getElementById('issueDialog').showModal());
 document.getElementById('pwBtn').addEventListener('click', () => document.getElementById('pwDialog').showModal());
@@ -141,7 +145,7 @@ document.getElementById('eyeBtn').addEventListener('click', () => {
 document.getElementById('copyBtn').addEventListener('click', async () => { await navigator.clipboard.writeText(currentToken);
   showToast('Copied!'); });
 document.getElementById('pwForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  if (f.get('new') !== f.get('confirm')) { alert('New passwords do not match'); return; }
+  if (f.get('new') !== f.get('confirm')) { showToast('New passwords do not match', true); return; }
   await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})});
   closeDialog('pwDialog'); showToast('Password changed'); });
 let delPassword = '';
@@ -185,6 +189,8 @@ _ADMIN_HTML = """
 function showToast(msg, isError=false) {
   const toast = document.getElementById('toast');
   if (!toast) return;
+  const openDialog = document.querySelector('dialog[open]');
+  if (openDialog && toast.parentElement !== openDialog) openDialog.appendChild(toast);
   toast.textContent = msg; toast.classList.toggle('error', isError); toast.classList.add('show');
   clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => toast.classList.remove('show'), isError ? 2500 : 1000);
 }
@@ -199,8 +205,8 @@ function closeDialog(id){ document.getElementById(id).close(); }
 async function loadUsers(){ const us = await api('/admin/api/users');
   document.getElementById('users').innerHTML = '<table><thead><tr><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
     us.map(u => `<tr><td>${u.username}</td><td>${u.status}</td><td><button class="ghost" onclick="toggle('${u.id}', '${u.status}')">${u.status === 'active' ? 'Disable' : 'Enable'}</button> <button class="danger" onclick="askDel('${u.id}', '${u.username}')">Delete</button></td></tr>`).join('') + '</tbody></table>'; }
-async function toggle(id, status){ await api(`/admin/api/users/${id}/${status === 'active' ? 'disable' : 'enable'}`, {method:'POST', headers:{'X-CSRF-Token': csrf}}); loadUsers(); }
-function askDel(id, username){ document.getElementById('delPhrase').textContent = 'Yes, i want to delete my account ' + username;
+async function toggle(id, status){ await api(`/admin/api/users/${id}/${status === 'active' ? 'disable' : 'enable'}`, {method:'POST', headers:{'X-CSRF-Token': csrf}}); showToast(status === 'active' ? 'User disabled' : 'User enabled'); loadUsers(); }
+function askDel(id, username){ document.getElementById('delPhrase').textContent = 'Yes, i want to delete the account ' + username;
   document.getElementById('delForm').dataset.id = id; document.getElementById('delDialog').showModal(); }
 document.getElementById('loginForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const d = await api('/admin/api/login', {method:'POST', body: JSON.stringify({token: f.get('token')})});
@@ -217,7 +223,7 @@ document.getElementById('modePassword').addEventListener('click', () => setCreat
 setCreateMode('hash');
 document.getElementById('createForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   const byHash = !document.getElementById('hashFields').hidden;
-  if (!byHash && f.get('password') !== f.get('password_confirm')) { alert('Passwords do not match'); return; }
+  if (!byHash && f.get('password') !== f.get('password_confirm')) { showToast('Passwords do not match', true); return; }
   await api('/admin/api/users', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({username: f.get('username'), password_hash: byHash ? (f.get('password_hash') || null) : null, password: byHash ? null : (f.get('password') || null)})});
   closeDialog('createDialog'); loadUsers(); });
 document.getElementById('delForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
@@ -417,7 +423,7 @@ def register_web_routes(
             or not verify_password(payload.get("password", ""), user.password_hash)
         ):
             return _error(RagError("password is wrong"), status=401)
-        if payload.get("confirm") != f"Yes, i want to delete my account {user.username}":
+        if payload.get("confirm") != f"Yes, i want to delete the account {user.username}":
             return _error(RagError("confirmation phrase does not match"), status=400)
         service.delete_user(user_id=user.id, delete_documents=True)
         db.delete_session(session["id"])
@@ -497,6 +503,6 @@ def register_web_routes(
         user = db.get_user(request.path_params["user_id"])
         if user is None:
             return _error(RagError("user not found"), status=404)
-        if payload.get("confirm") != f"Yes, i want to delete my account {user.username}":
+        if payload.get("confirm") != f"Yes, i want to delete the account {user.username}":
             return _error(RagError("confirmation phrase does not match"), status=400)
         return _json(service.delete_user(user_id=user.id, delete_documents=True))
