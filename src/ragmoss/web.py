@@ -22,23 +22,23 @@ from .service import RagService
 
 _CSS = """
 <style>
-:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#22d3ee;--danger:#f43f5e}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0f172a,#111827);color:var(--text);min-height:100vh}
+:root{--bg:#faf6ef;--card:#fffdf8;--line:#e8e0d0;--text:#2e2a24;--muted:#8a8175;--accent:#2f6f5e;--danger:#b3402e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 .wrap{max-width:820px;margin:0 auto;padding:32px 20px 60px}
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;animation:fade .4s ease}
 .brand svg{width:40px;height:40px}.brand h1{font-size:22px;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;animation:fade .35s ease}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 h2{font-size:15px;margin:0 0 14px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
-button{cursor:pointer;border:1px solid var(--line);background:#0ea5a4;color:#06202b;font-weight:600;padding:10px 16px;border-radius:10px;transition:transform .15s,box-shadow .15s}
-button:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(34,211,238,.25)}
+button{cursor:pointer;border:1px solid var(--line);background:var(--accent);color:#fff;font-weight:600;padding:10px 16px;border-radius:10px;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(47,111,94,.25);background:#285f50}
 button.ghost{background:transparent;color:var(--text)}
 button.danger{background:var(--danger);color:#fff}
-input{width:100%;padding:10px 12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--line);background:#0b1220;color:var(--text)}
+input{width:100%;padding:10px 12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:12px;text-transform:uppercase}
-code{font-family:ui-monospace,monospace;background:#0b1220;padding:2px 6px;border-radius:6px}
+code{font-family:ui-monospace,monospace;background:#f1ead9;padding:2px 6px;border-radius:6px}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:24px;max-width:460px;width:92%}
 dialog::backdrop{background:rgba(2,6,23,.7);backdrop-filter:blur(2px)}
 dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
@@ -55,7 +55,7 @@ dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96
 _LOGO = '<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" rx="14" fill="#0f172a"/><rect x="12" y="14" width="30" height="6" rx="3" fill="#22d3ee"/><rect x="12" y="25" width="22" height="6" rx="3" fill="#38bdf8"/><rect x="12" y="36" width="14" height="6" rx="3" fill="#7dd3fc"/><circle cx="44" cy="42" r="9" fill="none" stroke="#22d3ee" stroke-width="4"/><line x1="51" y1="49" x2="58" y2="56" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/></svg>'
 
 _USER_HTML = """
-<!doctype html><meta charset="utf-8"><title>Ragmoss</title>
+<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%"><title>Ragmoss</title>
 """ + _CSS + """
 <div class="wrap">
 <div class="brand">""" + _LOGO + """<h1>Ragmoss</h1></div>
@@ -142,7 +142,7 @@ document.getElementById('delForm2').addEventListener('submit', async e => { e.pr
 """
 
 _ADMIN_HTML = """
-<!doctype html><meta charset="utf-8"><title>Ragmoss admin</title>
+<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%"><title>Ragmoss admin</title>
 """ + _CSS + """
 <div class="wrap">
 <div class="brand">""" + _LOGO + """<h1>Ragmoss admin</h1></div>
