@@ -6,7 +6,7 @@
 
 /* Cozy green header, matching the web UIs. */
 .md-header {
-  background: linear-gradient(120deg, #2f6f5e, #285f50);
+  background: #2f6f5e;
   box-shadow: 0 2px 12px rgba(46, 42, 36, 0.12);
 }
 .md-header__button, .md-header__topic {
