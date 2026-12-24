@@ -155,8 +155,12 @@ _ADMIN_HTML = """
 </section>
 <dialog id="createDialog"><h2>Create user</h2>
 <form id="createForm"><label>Username <input name="username"></label>
-<label>Password hash <input name="password_hash"></label>
-<label>Password (bootstrap only) <input name="password" type="password"></label>
+<div class="row" role="radiogroup" aria-label="Credential mode">
+<button type="button" id="modeHash" class="ghost">By hash</button>
+<button type="button" id="modePassword" class="ghost">By password</button></div>
+<div id="hashFields"><label>Password hash <input name="password_hash"></label></div>
+<div id="passwordFields" hidden><label>Password <input name="password" type="password"></label>
+<label>Confirm password <input name="password_confirm" type="password"></label></div>
 <button type="submit">Create</button> <button type="button" onclick="closeDialog('createDialog')">Cancel</button></form></dialog>
 <dialog id="delDialog"><h2>Delete user</h2>
 <p class="field-label">Type exactly:</p>
@@ -182,8 +186,19 @@ document.getElementById('loginForm').addEventListener('submit', async e => { e.p
   const d = await api('/admin/api/login', {method:'POST', body: JSON.stringify({token: f.get('token')})});
   csrf = d.csrf; document.getElementById('login').hidden = true; document.getElementById('app').hidden = false; loadUsers(); });
 document.getElementById('createBtn').addEventListener('click', () => document.getElementById('createDialog').showModal());
+function setCreateMode(mode) {
+  document.getElementById('hashFields').hidden = mode !== 'hash';
+  document.getElementById('passwordFields').hidden = mode !== 'password';
+  document.getElementById('modeHash').style.outline = mode === 'hash' ? '2px solid var(--accent)' : '';
+  document.getElementById('modePassword').style.outline = mode === 'password' ? '2px solid var(--accent)' : '';
+}
+document.getElementById('modeHash').addEventListener('click', () => setCreateMode('hash'));
+document.getElementById('modePassword').addEventListener('click', () => setCreateMode('password'));
+setCreateMode('hash');
 document.getElementById('createForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
-  await api('/admin/api/users', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({username: f.get('username'), password_hash: f.get('password_hash') || null, password: f.get('password') || null})});
+  const byHash = !document.getElementById('hashFields').hidden;
+  if (!byHash && f.get('password') !== f.get('password_confirm')) { alert('Passwords do not match'); return; }
+  await api('/admin/api/users', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({username: f.get('username'), password_hash: byHash ? (f.get('password_hash') || null) : null, password: byHash ? null : (f.get('password') || null)})});
   closeDialog('createDialog'); loadUsers(); });
 document.getElementById('delForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   await api(`/admin/api/users/${e.target.dataset.id}`, {method:'DELETE', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({confirm: f.get('confirm')})});
