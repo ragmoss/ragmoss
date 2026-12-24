@@ -24,7 +24,7 @@ _CSS = """
 <style>
 :root{--bg:#eef3e6;--card:#ffffff;--line:#dfe8d3;--text:#233026;--muted:#6f7d6a;--accent:#2f6f5e;--accent2:#5b8c6a;--danger:#b3402e}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#f3f7ec,#e4ecda);color:var(--text);min-height:100vh}
-.wrap{max-width:820px;margin:0 auto;padding:32px 20px 60px}
+.wrap{max-width:1120px;margin:0 auto;padding:32px 20px 60px}
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;animation:fade .4s ease}
 .brand svg{width:40px;height:40px}.brand h1{font-size:22px;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;animation:fade .35s ease}
@@ -36,7 +36,7 @@ button.ghost{background:transparent;color:var(--text)}
 button.danger{background:var(--danger);color:#fff}
 input{width:100%;padding:10px 12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+th,td{text-align:left;padding:14px 12px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:12px;text-transform:uppercase}
 code{font-family:ui-monospace,monospace;background:#f1ead9;padding:2px 6px;border-radius:6px}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:24px;max-width:460px;width:92%}
@@ -45,6 +45,8 @@ dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96
 .checks label{display:flex;align-items:center;gap:10px;margin:8px 0;cursor:pointer}
 .checks input{width:auto;margin:0}
 .row{display:flex;gap:10px;flex-wrap:wrap}
+.card>button{margin-top:16px}
+.card>.row{margin-top:16px}
 .muted{color:var(--muted)}
 .tokenbox{display:flex;gap:8px;align-items:center;margin:10px 0}
 .tokenbox input{margin:0;flex:1;font-family:ui-monospace,monospace}
@@ -67,7 +69,7 @@ _USER_HTML = """
 <button type="submit">Login</button></form></section>
 <section id="app" hidden>
 <div class="card"><h2>My tokens</h2><div id="tokens"></div>
-<button id="issueBtn">+ Issue token</button></div>
+<button id="issueBtn">Issue token</button></div>
 <div class="card row">
 <button id="pwBtn" class="ghost">Change password</button>
 <button id="delBtn" class="danger">Delete account</button>
@@ -156,7 +158,7 @@ _ADMIN_HTML = """
 <button type="submit">Login</button></form></section>
 <section id="app" hidden>
 <div class="card"><h2>Users</h2><div id="users"></div>
-<button id="createBtn">+ Create user</button></div>
+<button id="createBtn">Create user</button></div>
 </section>
 <dialog id="createDialog"><h2>Create user</h2>
 <form id="createForm"><label>Username <input name="username"></label>
