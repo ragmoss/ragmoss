@@ -29,7 +29,9 @@ def point_id(doc_id: str, chunk_index: int) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, f"{doc_id}:{chunk_index}")
 
 
-def visibility_filter(user_id: str, space: str | None = None, visibility: str = "all") -> qm.Filter:
+def visibility_filter(
+    user_id: str, space: str | None = None, visibility: str = "all", spaces: list[str] | None = None
+) -> qm.Filter:
     """Visibility is always built server-side: owners OR shared_with.
 
     ``visibility`` narrows it per request: ``mine`` (own only),
@@ -51,8 +53,19 @@ def visibility_filter(user_id: str, space: str | None = None, visibility: str = 
             ]
         )
     must: list[Any] = [condition]
-    if space:
-        must.append(qm.FieldCondition(key="space", match=qm.MatchValue(value=space)))
+    wanted = list(spaces) if spaces else ([space] if space else [])
+    if wanted:
+        if len(wanted) == 1:
+            must.append(qm.FieldCondition(key="space", match=qm.MatchValue(value=wanted[0])))
+        else:
+            must.append(
+                qm.Filter(
+                    should=[
+                        qm.FieldCondition(key="space", match=qm.MatchValue(value=s))
+                        for s in wanted
+                    ]
+                )
+            )
     return qm.Filter(must=must)
 
 

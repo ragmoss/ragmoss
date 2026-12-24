@@ -313,6 +313,7 @@ class RagService:
         top_k: int = 10,
         mode: str = "hybrid",
         visibility: str = "all",
+        spaces: list[str] | None = None,
     ) -> list[SearchHit]:
         """Search stored knowledge with the given visibility mode."""
         if not query.strip():
@@ -322,7 +323,7 @@ class RagService:
         if visibility not in {"all", "mine", "shared"}:
             raise ValidationError("visibility must be one of: all, mine, shared")
         top_k = max(1, min(top_k, 20))
-        flt = visibility_filter(user.id, space, visibility)
+        flt = visibility_filter(user.id, space, visibility, spaces=spaces)
         if mode == "keyword":
             raw = await asyncio.to_thread(
                 self.qdrant.search_text,

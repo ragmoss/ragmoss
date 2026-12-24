@@ -120,7 +120,8 @@ def create_app(
         description=(
             "Search stored knowledge. Use space to restrict to one category. "
             "mode: hybrid (dense + BM25, default), dense, or keyword. "
-            "visibility: all (default), mine (own only), or shared (shared-in only)."
+            "visibility: all (default), mine (own only), or shared (shared-in only). "
+            "spaces: search several spaces at once (overrides space)."
         ),
     )
     @_guard
@@ -130,6 +131,7 @@ def create_app(
         top_k: int = 10,
         mode: str = "hybrid",
         visibility: str = "all",
+        spaces: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Rag Search."""
         _require_scope("read")
@@ -140,6 +142,7 @@ def create_app(
             top_k=top_k,
             mode=mode,
             visibility=visibility,
+            spaces=spaces,
         )
         return [
             {

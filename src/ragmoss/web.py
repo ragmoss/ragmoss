@@ -101,6 +101,9 @@ _USER_HTML = """
 <p><code id="delPhrase"></code></p>
 <form id="delForm2"><label>Confirmation <input name="confirm"></label>
 <button type="submit" class="danger">Delete account</button> <button type="button" onclick="closeDialog('delConfirmDialog')">Cancel</button></form></dialog>
+<dialog id="revokeDialog"><h2>Revoke token?</h2>
+<p class="muted">This token will stop working immediately and be deleted.</p>
+<button class="danger" onclick="doRevoke()">Revoke</button> <button class="ghost" onclick="closeDialog('revokeDialog')">Cancel</button></dialog>
 <script>
 function showToast(msg, isError=false) {
   const toast = document.getElementById('toast');
