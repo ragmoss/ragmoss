@@ -1,0 +1,270 @@
+"""Qdrant access: collection provisioning, upsert, hybrid search.
+
+The project owns collection setup: on start (and via ``qdrant init``)
+it creates the collection if missing and validates the schema, so a
+user can point at an existing Qdrant (including an enterprise one).
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+from urllib.parse import urlparse
+
+from qdrant_client import QdrantClient
+from qdrant_client import models as qm
+
+from .config import Settings
+from .errors import QdrantError
+
+_NAMESPACE = uuid.UUID("11111111-1111-1111-1111-111111111111")
+
+
+def point_id(doc_id: str, chunk_index: int) -> uuid.UUID:
+    return uuid.uuid5(_NAMESPACE, f"{doc_id}:{chunk_index}")
+
+
+def visibility_filter(user_id: str, space: str | None = None) -> qm.Filter:
+    """Visibility is always built server-side: owners OR shared_with."""
+    condition = qm.Filter(
+        should=[
+            qm.FieldCondition(key="owners", match=qm.MatchAny(any=[user_id])),
+            qm.FieldCondition(key="shared_with", match=qm.MatchAny(any=[user_id])),
+        ]
+    )
+    must: list[Any] = [condition]
+    if space:
+        must.append(qm.FieldCondition(key="space", match=qm.MatchValue(value=space)))
+    return qm.Filter(must=must)
+
+
+def doc_filter(doc_id: str) -> qm.Filter:
+    return qm.Filter(must=[qm.FieldCondition(key="doc_id", match=qm.MatchValue(value=doc_id))])
+
+
+class QdrantStore:
+    def __init__(self, settings: Settings, client: QdrantClient | None = None) -> None:
+        self._settings = settings
+        self._client = client or self._build_client(settings)
+
+    @staticmethod
+    def _build_client(settings: Settings) -> QdrantClient:
+        if not settings.qdrant_url:
+            raise QdrantError("QDRANT_URL is not set")
+        parsed = urlparse(settings.qdrant_url)
+        kwargs: dict[str, Any] = {
+            "url": settings.qdrant_url,
+            "timeout": settings.qdrant_timeout,
+            "https": parsed.scheme == "https",
+        }
+        if settings.qdrant_api_key:
+            kwargs["api_key"] = settings.qdrant_api_key.get_secret_value()
+        if settings.qdrant_tls_ca is not None:
+            # qdrant-client honours a CA bundle via verify_ssl only when
+            # using httpx transport; keep it simple: reject a custom CA
+            # path that does not exist instead of silently ignoring it.
+            if not settings.qdrant_tls_ca.exists():
+                raise QdrantError(f"Qdrant TLS CA file does not exist: {settings.qdrant_tls_ca}")
+            kwargs["verify_ssl"] = str(settings.qdrant_tls_ca)
+        return QdrantClient(**kwargs)
+
+    def ensure_collection(self, dim: int) -> None:
+        if not self._settings.qdrant_url:
+            raise QdrantError("QDRANT_URL is not set")
+        try:
+            if self._client.collection_exists(self._settings.collection):
+                self._validate(dim)
+                return
+            self._client.create_collection(
+                collection_name=self._settings.collection,
+                vectors_config={
+                    "dense": qm.VectorParams(
+                        size=dim,
+                        distance=qm.Distance.COSINE,
+                        hnsw_config=qm.HnswConfigDiff(m=16, ef_construct=128),
+                    )
+                },
+                hnsw_config=qm.HnswConfigDiff(m=16, ef_construct=128),
+            )
+            self._create_indexes()
+        except QdrantError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - surface as domain error
+            raise QdrantError(f"failed to provision Qdrant collection: {exc}") from exc
+
+    def _validate(self, dim: int) -> None:
+        info = self._client.get_collection(self._settings.collection)
+        vectors = getattr(info.config.params, "vectors", None)
+        if isinstance(vectors, dict):
+            dense = vectors.get("dense")
+            size = getattr(dense, "size", None) if dense else None
+            if size is not None and size != dim:
+                raise QdrantError(
+                    f"collection {self._settings.collection!r} has dense size {size},"
+                    f" expected {dim} for this embedding model"
+                )
+        # Payload indexes are created at provisioning time; a missing
+        # index surfaces as a search error rather than being hidden here.
+
+    def _create_indexes(self) -> None:
+        client = self._client
+        name = self._settings.collection
+        client.create_payload_index(
+            collection_name=name, field_name="owners",
+            field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD, is_tenant=True),
+        )
+        client.create_payload_index(
+            collection_name=name, field_name="shared_with",
+            field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
+        )
+        client.create_payload_index(
+            collection_name=name, field_name="space",
+            field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
+        )
+        client.create_payload_index(
+            collection_name=name, field_name="doc_id",
+            field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
+        )
+        client.create_payload_index(
+            collection_name=name, field_name="chunk_index",
+            field_schema=qm.IntegerIndexParams(type=qm.IntegerIndexType.INTEGER),
+        )
+        client.create_payload_index(
+            collection_name=name, field_name="text",
+            field_schema=qm.TextIndexParams(
+                type=qm.TextIndexType.TEXT,
+                tokenizer=qm.TokenizerType.MULTILINGUAL,
+                lowercase=True,
+                scoring=True,
+            ),
+        )
+
+    def upsert_chunks(
+        self,
+        *,
+        doc_id: str,
+        space: str,
+        title: str | None,
+        source: str | None,
+        tags: list[str],
+        owners: list[str],
+        shared_with: list[str],
+        chunks: list[tuple[str, list[float], tuple[str, ...]]],
+    ) -> None:
+        batch_size = 128
+        for start in range(0, len(chunks), batch_size):
+            batch = chunks[start : start + batch_size]
+            points = []
+            for offset, (text, vector, heading_path) in enumerate(batch):
+                index = start + offset
+                points.append(
+                    qm.PointStruct(
+                        id=point_id(doc_id, index),
+                        vector={"dense": vector},
+                        payload={
+                            "doc_id": doc_id,
+                            "chunk_index": index,
+                            "text": text,
+                            "heading_path": list(heading_path),
+                            "space": space,
+                            "title": title,
+                            "source": source,
+                            "tags": tags,
+                            "owners": list(owners),
+                            "shared_with": list(shared_with),
+                        },
+                    )
+                )
+            self._client.upsert(
+                collection_name=self._settings.collection, points=points, wait=True
+            )
+
+    def search_dense(
+        self, *, query_vector: list[float], flt: qm.Filter, limit: int
+    ) -> list[dict[str, Any]]:
+        response = self._client.query_points(
+            collection_name=self._settings.collection,
+            query=query_vector,
+            using="dense",
+            query_filter=flt,
+            limit=limit,
+            with_payload=["doc_id", "chunk_index", "text", "heading_path", "space", "title"],
+            with_vectors=False,
+        )
+        return self._to_hits(response.points)
+
+    def search_text(
+        self, *, query_text: str, flt: qm.Filter, limit: int
+    ) -> list[dict[str, Any]]:
+        response = self._client.query_points(
+            collection_name=self._settings.collection,
+            query=qm.TextQuery(text=query_text),
+            using="text",
+            query_filter=flt,
+            limit=limit,
+            with_payload=["doc_id", "chunk_index", "text", "heading_path", "space", "title"],
+            with_vectors=False,
+        )
+        return self._to_hits(response.points)
+
+    def search_hybrid(
+        self,
+        *,
+        query_text: str,
+        query_vector: list[float],
+        flt: qm.Filter,
+        limit: int,
+        prefetch_limit: int,
+    ) -> list[dict[str, Any]]:
+        response = self._client.query_points(
+            collection_name=self._settings.collection,
+            query=qm.FusionQuery(fusion=qm.Fusion.RRF),
+            prefetch=[
+                qm.Prefetch(
+                    query=query_vector, using="dense", limit=prefetch_limit, filter=flt
+                ),
+                qm.Prefetch(
+                    query=qm.TextQuery(text=query_text),
+                    using="text",
+                    limit=prefetch_limit,
+                    filter=flt,
+                ),
+            ],
+            limit=limit,
+            with_payload=["doc_id", "chunk_index", "text", "heading_path", "space", "title"],
+            with_vectors=False,
+        )
+        return self._to_hits(response.points)
+
+    @staticmethod
+    def _to_hits(points: Any) -> list[dict[str, Any]]:
+        hits = []
+        for point in points:
+            payload = point.payload or {}
+            hits.append(
+                {
+                    "score": point.score,
+                    "doc_id": payload.get("doc_id"),
+                    "chunk_index": payload.get("chunk_index"),
+                    "text": payload.get("text"),
+                    "heading_path": payload.get("heading_path") or [],
+                    "space": payload.get("space"),
+                    "title": payload.get("title"),
+                }
+            )
+        return hits
+
+    def delete_by_doc(self, doc_id: str) -> None:
+        self._client.delete(
+            collection_name=self._settings.collection,
+            points_selector=qm.FilterSelector(filter=doc_filter(doc_id)),
+            wait=True,
+        )
+
+    def set_shared_with(self, doc_id: str, shared_with: list[str]) -> None:
+        self._client.set_payload(
+            collection_name=self._settings.collection,
+            payload={"shared_with": list(shared_with)},
+            points=qm.FilterSelector(filter=doc_filter(doc_id)),
+            wait=True,
+        )

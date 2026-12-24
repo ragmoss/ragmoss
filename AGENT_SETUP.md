@@ -1,0 +1,44 @@
+# Agent setup guide
+
+You are an agent setting up agentic-rag for a user. Follow this
+file strictly. Do not invent URLs, ports, keys, or users.
+
+## 1. Ask first, do not guess
+
+If anything is unclear from the context, ask the user:
+
+- Is Docker available? Where should `rag_data` live?
+- Is there already a Qdrant instance (URL and API key), or should
+  one be started from `docs/qdrant-example.yml`? Qdrant must be ≥ 1.20.
+- Embedding service: URL, model id, provider (`openai`, `tei`,
+  `ollama`)? Is vLLM/TEI already running?
+- Host/port and TLS: direct certificates or a reverse proxy?
+- Usernames to create and initial spaces?
+- Where does pi run, and which token should be used there?
+
+## 2. Safety
+
+- Never commit `.env` or print API keys / tokens in chat or logs.
+- Show a token exactly once, right after issuing it.
+- Stop if Qdrant or the embedding service is unreachable, or if
+  Qdrant is older than 1.20: report what is wrong and what is needed.
+
+## 3. Steps
+
+1. Check Docker and the target host.
+2. Start Qdrant (example in `docs/qdrant-example.yml`) if needed,
+   and check the embedding service responds.
+3. Configure `.env` from `.env.example` (locally only).
+4. Start the service: `docker compose up -d` (or `docker run`).
+5. Provision the collection: `docker compose run --rm rag-mcp qdrant init`.
+6. Create users: `docker compose run --rm rag-mcp users create <name>`.
+7. Issue tokens: `docker compose run --rm rag-mcp tokens issue <name>`.
+8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and
+   `Authorization: Bearer <token>`.
+9. Smoke test: store a document with `rag_store`, search it with
+   `rag_search`, and confirm another user cannot see it.
+
+## 4. Report back
+
+Summarize what was configured (without secrets), which commands
+ran, and what to verify manually. If any step was skipped, say why.

@@ -1,0 +1,15 @@
+.git
+.gitignore
+PLAN.md
+.agents
+skills-lock.json
+.venv
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.env
+data
+tests
+docs
+.github

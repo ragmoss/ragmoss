@@ -1,0 +1,20 @@
+services:
+  rag-mcp:
+    image: agentic-rag:0.1.0
+    build: .
+    command: serve
+    environment:
+      QDRANT_URL: "${QDRANT_URL:?set QDRANT_URL}"
+      QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
+      EMBEDDING_BASE_URL: "${EMBEDDING_BASE_URL:?set EMBEDDING_BASE_URL}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
+      EMBEDDING_API_KEY: "${EMBEDDING_API_KEY:-}"
+      RAG_DB_PATH: /data/rag.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - rag_data:/data
+    restart: unless-stopped
+
+volumes:
+  rag_data:

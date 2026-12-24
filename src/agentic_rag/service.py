@@ -1,0 +1,368 @@
+"""RAG service: storage, search, sharing, dedup.
+
+All visibility decisions are made here, server-side, from the
+authenticated user_id. Agents never supply filters.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+from .chunking import chunk_text
+from .config import Settings
+from .db import ChunkRow, Database, Document, User
+from .embeddings import EmbeddingClient
+from .errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
+from .hashing import content_hash, normalize_text
+from .qdrant_store import QdrantStore, visibility_filter
+
+
+@dataclass(frozen=True)
+class StoreResult:
+    doc_id: str
+    deduplicated: bool = False
+    chunks: int = 0
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    score: float
+    doc_id: str
+    chunk_index: int
+    text: str
+    heading_path: list[str] = field(default_factory=list)
+    space: str | None = None
+    title: str | None = None
+
+
+class RagService:
+    def __init__(
+        self,
+        settings: Settings,
+        db: Database,
+        qdrant: QdrantStore,
+        embedding: EmbeddingClient,
+    ) -> None:
+        self.settings = settings
+        self.db = db
+        self.qdrant = qdrant
+        self.embedding = embedding
+
+    # -- helpers -------------------------------------------------------
+
+    def _audit(self, user_id: str | None, tool: str, details: dict[str, Any]) -> None:
+        self.db.audit(user_id=user_id, tool=tool, details=details)
+
+    def _is_visible(self, doc: Document, user_id: str) -> bool:
+        if self.db.is_owner(doc.doc_id, user_id):
+            return True
+        return self._has_accepted_grant(doc.doc_id, user_id)
+
+    def _has_accepted_grant(self, doc_id: str, user_id: str) -> bool:
+        return user_id in self.db.accepted_grantees(doc_id)
+
+    def _require_visible(self, doc_id: str, user_id: str) -> Document:
+        doc = self.db.get_document(doc_id)
+        if doc is None or not self._is_visible(doc, user_id):
+            raise NotFoundError(f"document {doc_id} not found")
+        return doc
+
+    def _require_owner(self, doc_id: str, user_id: str) -> Document:
+        doc = self.db.get_document(doc_id)
+        if doc is None:
+            raise NotFoundError(f"document {doc_id} not found")
+        if not self.db.is_owner(doc_id, user_id):
+            raise PermissionDeniedError("only an owner can do this")
+        return doc
+
+    # -- storage -------------------------------------------------------
+
+    async def store(
+        self,
+        *,
+        user: User,
+        text: str,
+        space: str,
+        title: str | None = None,
+        source: str | None = None,
+        tags: list[str] | None = None,
+    ) -> StoreResult:
+        if not space.strip():
+            raise ValidationError("space must not be empty")
+        if not text.strip():
+            raise ValidationError("text must not be empty")
+        if len(text.encode("utf-8")) > self.settings.max_doc_bytes:
+            raise ValidationError(
+                f"document exceeds max_doc_bytes ({self.settings.max_doc_bytes})"
+            )
+        if len(text) > self.settings.max_doc_chars:
+            raise ValidationError(
+                f"document exceeds max_doc_chars ({self.settings.max_doc_chars})"
+            )
+        digest = content_hash(text)
+        existing = self.db.find_by_hash(
+            content_hash=digest, embedding_model=self.settings.embedding_model
+        )
+        if existing is not None:
+            self.db.add_owner(existing.doc_id, user.id)
+            self._audit(user.id, "rag_store", {"doc_id": existing.doc_id, "deduplicated": True})
+            return StoreResult(doc_id=existing.doc_id, deduplicated=True, chunks=0)
+
+        doc_id = str(uuid4())
+        self.db.insert_document_pending(
+            doc_id=doc_id, content_hash=digest,
+            embedding_model=self.settings.embedding_model,
+            embedding_dim=self.settings.embedding_dim or 1024,
+            space=space.strip(), title=title, source=source,
+            tags=tags or [], text=normalize_text(text),
+        )
+        self.db.add_owner(doc_id, user.id)
+        try:
+            chunks = chunk_text(
+                text, chunk_chars=self.settings.chunk_chars,
+                overlap_chars=self.settings.overlap_chars,
+            )
+            vectors = await self.embedding.embed([c.embed_text for c in chunks])
+            if len(vectors) != len(chunks):
+                raise ValueError("embedding service returned the wrong number of vectors")
+            self.db.replace_chunks(
+                doc_id,
+                [ChunkRow(doc_id=doc_id, chunk_index=i, text=c.text,
+                          heading_path=c.heading_path) for i, c in enumerate(chunks)],
+            )
+            await asyncio.to_thread(
+                self.qdrant.upsert_chunks,
+                doc_id=doc_id, space=space.strip(), title=title, source=source,
+                tags=tags or [], owners=self.db.owners_of(doc_id),
+                shared_with=[], chunks=[
+                    (c.text, vectors[i], c.heading_path) for i, c in enumerate(chunks)
+                ],
+            )
+            self.db.set_status(doc_id, "indexed")
+        except Exception:
+            # Leave the document pending so startup reconciliation retries it.
+            raise
+        self._audit(user.id, "rag_store", {"doc_id": doc_id, "chunks": len(chunks)})
+        return StoreResult(doc_id=doc_id, deduplicated=False, chunks=len(chunks))
+
+    async def reconcile_pending(self) -> int:
+        """Re-index documents left pending by a failed store."""
+        recovered = 0
+        for doc in self.db.pending_documents():
+            try:
+                chunks = chunk_text(
+                    doc.text, chunk_chars=self.settings.chunk_chars,
+                    overlap_chars=self.settings.overlap_chars,
+                )
+                vectors = await self.embedding.embed([c.embed_text for c in chunks])
+                self.db.replace_chunks(
+                    doc.doc_id,
+                    [ChunkRow(doc_id=doc.doc_id, chunk_index=i, text=c.text,
+                               heading_path=c.heading_path) for i, c in enumerate(chunks)],
+                )
+                await asyncio.to_thread(
+                    self.qdrant.upsert_chunks,
+                    doc_id=doc.doc_id, space=doc.space, title=doc.title, source=doc.source,
+                    tags=doc.tags, owners=self.db.owners_of(doc.doc_id),
+                    shared_with=self.db.accepted_grantees(doc.doc_id), chunks=[
+                        (c.text, vectors[i], c.heading_path) for i, c in enumerate(chunks)
+                    ],
+                )
+                self.db.set_status(doc.doc_id, "indexed")
+                recovered += 1
+            except Exception:  # nosec B112 - best-effort reconciliation, retry next start
+                continue
+        return recovered
+
+    # -- retrieval ----------------------------------------------------
+
+    async def search(
+        self,
+        *,
+        user: User,
+        query: str,
+        space: str | None = None,
+        top_k: int = 10,
+        mode: str = "hybrid",
+    ) -> list[SearchHit]:
+        if not query.strip():
+            raise ValidationError("query must not be empty")
+        if mode not in {"hybrid", "dense", "keyword"}:
+            raise ValidationError("mode must be one of: hybrid, dense, keyword")
+        top_k = max(1, min(top_k, 20))
+        flt = visibility_filter(user.id, space)
+        if mode == "keyword":
+            raw = await asyncio.to_thread(
+                self.qdrant.search_text,
+                query_text=query, flt=flt, limit=top_k,
+            )
+        elif mode == "dense":
+            vector = await self.embedding.embed([query])
+            raw = await asyncio.to_thread(
+                self.qdrant.search_dense,
+                query_vector=vector[0], flt=flt, limit=top_k,
+            )
+        else:
+            vector = await self.embedding.embed([query])
+            raw = await asyncio.to_thread(
+                self.qdrant.search_hybrid,
+                query_text=query, query_vector=vector[0], flt=flt,
+                limit=top_k, prefetch_limit=self.settings.prefetch_limit,
+            )
+        self._audit(user.id, "rag_search", {"space": space, "top_k": top_k, "mode": mode})
+        return [
+            SearchHit(
+                score=float(hit.get("score") or 0.0),
+                doc_id=hit["doc_id"], chunk_index=hit["chunk_index"],
+                text=hit["text"], heading_path=list(hit.get("heading_path") or []),
+                space=hit.get("space"), title=hit.get("title"),
+            )
+            for hit in raw
+        ]
+
+    # -- listing / retrieval of whole documents -------------------------
+
+    def list_spaces(self, *, user: User) -> list[str]:
+        spaces = {doc.space for doc in self.db.visible_documents(user.id)}
+        self._audit(user.id, "rag_list_spaces", {})
+        return sorted(spaces)
+
+    def list_documents(self, *, user: User, space: str | None = None) -> list[dict[str, Any]]:
+        docs = self.db.visible_documents(user.id, space)
+        self._audit(user.id, "rag_list_documents", {"space": space, "count": len(docs)})
+        return [
+            {
+                "doc_id": d.doc_id, "space": d.space, "title": d.title,
+                "source": d.source, "tags": d.tags, "status": d.status,
+                "created_at": d.created_at,
+            }
+            for d in docs
+        ]
+
+    def get_document(self, *, user: User, doc_id: str) -> dict[str, Any]:
+        doc = self._require_visible(doc_id, user.id)
+        chunks = self.db.get_chunks(doc_id)
+        self._audit(user.id, "rag_get_document", {"doc_id": doc_id})
+        return {
+            "doc_id": doc.doc_id, "space": doc.space, "title": doc.title,
+            "source": doc.source, "tags": doc.tags, "text": doc.text,
+            "chunks": [
+                {"chunk_index": c.chunk_index, "text": c.text,
+                 "heading_path": list(c.heading_path)}
+                for c in chunks
+            ],
+        }
+
+    def stats(self, *, user: User) -> dict[str, dict[str, int]]:
+        result = self.db.stats_for(user.id)
+        self._audit(user.id, "rag_stats", {})
+        return result
+
+    def delete(self, *, user: User, doc_id: str) -> None:
+        self._require_owner(doc_id, user.id)
+        self.db.remove_owner(doc_id, user.id)
+        self._audit(user.id, "rag_delete", {"doc_id": doc_id})
+        if not self.db.owners_of(doc_id):
+            self.qdrant.delete_by_doc(doc_id)
+            self.db.cancel_grants_for_document(doc_id)
+            self.db.delete_document_row(doc_id)
+
+    # -- sharing -------------------------------------------------------
+
+    def share(self, *, user: User, doc_id: str, target_username: str) -> dict[str, Any]:
+        self._require_owner(doc_id, user.id)
+        target = self.db.get_user_by_username(target_username)
+        if target is None:
+            raise NotFoundError(f"user {target_username} not found")
+        if target.id == user.id:
+            raise ValidationError("cannot share a document with yourself")
+        if self.db.is_owner(doc_id, target.id):
+            raise ConflictError("target user is already a co-owner")
+        active = self.db.active_grant(doc_id, target.id)
+        if active is not None and active.status == "accepted":
+            raise ConflictError("document is already shared with this user")
+        if active is not None and active.status == "pending":
+            raise ConflictError("a pending share request already exists")
+        grant = self.db.create_grant(doc_id=doc_id, owner_id=user.id, grantee_id=target.id)
+        self._audit(user.id, "rag_share", {"doc_id": doc_id, "grant_id": grant.id})
+        return {
+            "grant_id": grant.id, "doc_id": doc_id,
+            "grantee": target.username, "status": "pending",
+        }
+
+    def list_share_requests(self, *, user: User) -> list[dict[str, Any]]:
+        requests = []
+        for grant in self.db.grants_for_grantee(user.id):
+            doc = self.db.get_document(grant.doc_id)
+            requests.append({
+                "grant_id": grant.id, "doc_id": grant.doc_id,
+                "space": doc.space if doc else None,
+                "title": doc.title if doc else None,
+                "owner_id": grant.owner_id, "created_at": grant.created_at,
+            })
+        self._audit(user.id, "rag_list_share_requests", {"count": len(requests)})
+        return requests
+
+    def _expire_if_needed(self, grant_id: int) -> None:
+        grant = self.db.get_grant(grant_id)
+        if grant and grant.status == "pending":
+            created = datetime.fromisoformat(grant.created_at)
+            if datetime.now(UTC) - created > timedelta(days=self.settings.share_request_ttl_days):
+                self.db.set_grant_status(grant_id, "declined")
+
+    def accept_share(self, *, user: User, grant_id: int) -> None:
+        grant = self.db.get_grant(grant_id)
+        if grant is None or grant.grantee_id != user.id:
+            raise NotFoundError(f"share request {grant_id} not found")
+        self._expire_if_needed(grant_id)
+        grant = self.db.get_grant(grant_id)
+        if grant is None or grant.status != "pending":
+            raise ConflictError("share request is no longer pending")
+        self.db.set_grant_status(grant_id, "accepted")
+        self.qdrant.set_shared_with(grant.doc_id, self.db.accepted_grantees(grant.doc_id))
+        self._audit(user.id, "rag_accept_share", {"grant_id": grant_id, "doc_id": grant.doc_id})
+
+    def decline_share(self, *, user: User, grant_id: int) -> None:
+        grant = self.db.get_grant(grant_id)
+        if grant is None or grant.grantee_id != user.id:
+            raise NotFoundError(f"share request {grant_id} not found")
+        if grant.status != "pending":
+            raise ConflictError("share request is no longer pending")
+        self.db.set_grant_status(grant_id, "declined")
+        self._audit(user.id, "rag_decline_share", {"grant_id": grant_id, "doc_id": grant.doc_id})
+
+    def revoke_share(self, *, user: User, doc_id: str, target_username: str) -> None:
+        self._require_owner(doc_id, user.id)
+        target = self.db.get_user_by_username(target_username)
+        if target is None:
+            raise NotFoundError(f"user {target_username} not found")
+        grant = self.db.active_grant(doc_id, target.id)
+        if grant is None or grant.status != "accepted":
+            raise NotFoundError("no accepted share for this user")
+        self.db.set_grant_status(grant.id, "revoked")
+        self.qdrant.set_shared_with(doc_id, self.db.accepted_grantees(doc_id))
+        self._audit(user.id, "rag_revoke_share", {"doc_id": doc_id, "grant_id": grant.id})
+
+    def unshare(self, *, user: User, doc_id: str) -> None:
+        grant = self.db.active_grant(doc_id, user.id)
+        if grant is None or grant.status != "accepted":
+            raise NotFoundError("no accepted share to leave")
+        self.db.set_grant_status(grant.id, "revoked")
+        self.qdrant.set_shared_with(doc_id, self.db.accepted_grantees(doc_id))
+        self._audit(user.id, "rag_unshare", {"doc_id": doc_id, "grant_id": grant.id})
+
+    # -- tokens (admin, used by CLI) -----------------------------------
+
+    @staticmethod
+    def generate_token() -> str:
+        return "rag_" + secrets.token_urlsafe(32)
