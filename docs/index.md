@@ -1,4 +1,4 @@
-![agentic-rag logo](assets/logo.svg){ width="112" }
+<p align="center"><img src="assets/logo.svg" width="112" alt="agentic-rag logo"></p>
 
 # agentic-rag
 
