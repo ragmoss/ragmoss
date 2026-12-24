@@ -55,7 +55,7 @@ dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96
 _LOGO = '<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" rx="14" fill="#0f172a"/><rect x="12" y="14" width="30" height="6" rx="3" fill="#22d3ee"/><rect x="12" y="25" width="22" height="6" rx="3" fill="#38bdf8"/><rect x="12" y="36" width="14" height="6" rx="3" fill="#7dd3fc"/><circle cx="44" cy="42" r="9" fill="none" stroke="#22d3ee" stroke-width="4"/><line x1="51" y1="49" x2="58" y2="56" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/></svg>'
 
 _USER_HTML = """
-<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%"><title>Ragmoss</title>
+<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"><title>Ragmoss</title>
 """ + _CSS + """
 <div class="wrap">
 <div class="brand">""" + _LOGO + """<h1>Ragmoss</h1></div>
@@ -142,7 +142,7 @@ document.getElementById('delForm2').addEventListener('submit', async e => { e.pr
 """
 
 _ADMIN_HTML = """
-<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%"><title>Ragmoss admin</title>
+<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f5e'/%3E%3Crect x='12' y='14' width='30' height='6' rx='3' fill='%23faf6ef'/%3E%3Crect x='12' y='25' width='22' height='6' rx='3' fill='%23d9e8dd'/%3E%3Crect x='12' y='36' width='14' height='6' rx='3' fill='%23faf6ef'/%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23faf6ef' stroke-width='4'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23faf6ef' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"><title>Ragmoss admin</title>
 """ + _CSS + """
 <div class="wrap">
 <div class="brand">""" + _LOGO + """<h1>Ragmoss admin</h1></div>
