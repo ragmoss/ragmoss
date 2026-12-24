@@ -406,7 +406,7 @@ class RagService:
         self.db.cancel_grants_for_document(doc_id)
         self.db.delete_document_row(doc_id)
 
-    def delete_user(self, *, user_id: str, delete_documents: bool = False) -> dict[str, Any]:
+    def delete_user(self, *, user_id: str, delete_documents: bool = True) -> dict[str, Any]:
         """Delete a user, preserving documents shared with others.
 
         Co-owned documents stay (only this owner is removed). Documents

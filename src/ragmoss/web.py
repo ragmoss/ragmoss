@@ -163,7 +163,7 @@ def register_web_routes(
         ):
             return _error(RagError("invalid credentials"), status=401)
         session_id, csrf = db.create_session(
-            user_id=user.id, is_admin=False, ttl_hours=settings.session_ttl_hours
+            user_id=user.id, is_admin=False, ttl_minutes=settings.session_ttl_minutes
         )
         response = _json({"csrf": csrf, "username": user.username})
         _set_cookie(response, session_id)
@@ -278,7 +278,7 @@ def register_web_routes(
         ):
             return _error(RagError("invalid admin token"), status=401)
         session_id, csrf = db.create_session(
-            user_id=None, is_admin=True, ttl_hours=settings.session_ttl_hours
+            user_id=None, is_admin=True, ttl_minutes=settings.admin_session_ttl_minutes
         )
         response = _json({"csrf": csrf})
         _set_cookie(response, session_id)

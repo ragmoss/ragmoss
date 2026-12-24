@@ -285,27 +285,6 @@ def create_app(
         _require_admin()
         return [{"user_id": u.id, "username": u.username} for u in db.list_users()]
 
-    @app.tool(
-        "admin_delete_user",
-        description=(
-            "Admin only (startup admin token): delete a user. By default "
-            "documents are kept (shared ones are transferred to grantees as "
-            "co-owners). With delete_documents=true, sole-owner documents "
-            "are deleted from Qdrant and SQLite."
-        ),
-    )
-    @_guard
-    async def admin_delete_user(
-        username: str, delete_documents: bool = False, confirm: str = ""
-    ) -> dict[str, Any]:
-        _require_admin()
-        if confirm != f"Yes, i want to delete my account {username}":
-            raise RuntimeError("confirmation phrase does not match")
-        target = db.get_user_by_username(username)
-        if target is None:
-            raise RuntimeError(f"user {username} not found")
-        return service.delete_user(user_id=target.id, delete_documents=delete_documents)
-
     @app.tool("rag_unshare", description="Leave a shared document (grantee only).")
     @_guard
     async def rag_unshare(doc_id: str) -> dict[str, str]:

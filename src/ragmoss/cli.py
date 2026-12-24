@@ -153,7 +153,7 @@ def _cmd_users(args: argparse.Namespace) -> int:
             settings = build_settings()
             result = RagService(
                 settings, db, QdrantStore(settings), build_embedding_client(settings)
-            ).delete_user(user_id=target.id, delete_documents=args.delete_documents)
+            ).delete_user(user_id=target.id, delete_documents=not args.keep_documents)
             print(f"Deleted user {result['deleted_user']}")
             print(f"  deleted documents: {result['deleted_documents']}")
             print(f"  kept documents: {result['kept_documents']}")
@@ -287,9 +287,9 @@ def build_parser() -> argparse.ArgumentParser:
     delete = user_sub.add_parser("delete")
     delete.add_argument("username")
     delete.add_argument(
-        "--delete-documents",
+        "--keep-documents",
         action="store_true",
-        help="Also delete sole-owner documents from Qdrant and SQLite",
+        help="Keep sole-owner documents instead of deleting them",
     )
     delete.set_defaults(func=_cmd_users)
     disable = user_sub.add_parser("disable")

@@ -116,7 +116,8 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("RAG_STORAGE_KEY", "STORAGE_KEY"),
     )
-    session_ttl_hours: int = Field(default=8, ge=1, le=24)
+    session_ttl_minutes: int = Field(default=30, ge=5, le=60)
+    admin_session_ttl_minutes: int = Field(default=15, ge=5, le=60)
 
     chunk_chars: int = Field(default=800, gt=0)
     overlap_chars: int = Field(default=120, ge=0)

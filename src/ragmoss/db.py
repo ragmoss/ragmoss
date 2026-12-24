@@ -349,11 +349,11 @@ class Database:
     # -- web sessions ---------------------------------------------------
 
     def create_session(
-        self, *, user_id: str | None, is_admin: bool, ttl_hours: int = 8
+        self, *, user_id: str | None, is_admin: bool, ttl_minutes: int = 30
     ) -> tuple[str, str]:
         session_id = str(uuid4())
         csrf = str(uuid4())
-        expires = (datetime.now(UTC) + timedelta(hours=ttl_hours)).isoformat()
+        expires = (datetime.now(UTC) + timedelta(minutes=ttl_minutes)).isoformat()
         with self._lock:
             self._conn.execute(
                 "INSERT INTO sessions (id, user_id, is_admin, csrf_token, created_at, expires_at)"
