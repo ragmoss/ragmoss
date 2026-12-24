@@ -5,6 +5,7 @@ repo_name: catfield123/agentic-rag
 theme:
   name: material
   logo: assets/logo.svg
+  favicon: assets/logo.svg
   features:
     - navigation.sections
     - navigation.expand
