@@ -62,6 +62,13 @@ class Settings(BaseSettings):
         default=Path("data/rag.db"),
         validation_alias=AliasChoices("RAG_DB_PATH", "DB_PATH"),
     )
+    # The only token set at application start. It can create users and
+    # issue user tokens via the admin MCP tools; it is not a user token
+    # and is never stored in the database.
+    admin_token: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("RAG_ADMIN_TOKEN", "ADMIN_TOKEN"),
+    )
     log_level: str = "INFO"
     tls_cert: Path | None = Field(
         default=None, validation_alias=AliasChoices("RAG_TLS_CERT", "TLS_CERT")

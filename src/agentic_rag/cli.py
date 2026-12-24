@@ -111,6 +111,23 @@ def _cmd_users(args: argparse.Namespace) -> int:
         if args.action == "create":
             user = db.create_user(args.username)
             print(f"Created user {user.username} (id={user.id})")
+        elif args.action == "delete":
+            target = db.get_user_by_username(args.username)
+            if target is None:
+                print(f"User {args.username} not found", file=sys.stderr)
+                return 1
+            # CLI runs on the host: it is the trusted admin path.
+            # The service handles document transfer/deletion rules.
+            from agentic_rag.embeddings import build_embedding_client
+            from agentic_rag.qdrant_store import QdrantStore
+
+            settings = build_settings()
+            result = RagService(
+                settings, db, QdrantStore(settings), build_embedding_client(settings)
+            ).delete_user(user_id=target.id, delete_documents=args.delete_documents)
+            print(f"Deleted user {result['deleted_user']}")
+            print(f"  deleted documents: {result['deleted_documents']}")
+            print(f"  kept documents: {result['kept_documents']}")
         else:
             for user in db.list_users():
                 print(f"{user.username}\t{user.id}")
@@ -170,6 +187,13 @@ def build_parser() -> argparse.ArgumentParser:
     create = user_sub.add_parser("create")
     create.add_argument("username")
     create.set_defaults(func=_cmd_users)
+    delete = user_sub.add_parser("delete")
+    delete.add_argument("username")
+    delete.add_argument(
+        "--delete-documents", action="store_true",
+        help="Also delete sole-owner documents from Qdrant and SQLite",
+    )
+    delete.set_defaults(func=_cmd_users)
     listing = user_sub.add_parser("list")
     listing.set_defaults(func=_cmd_users)
 

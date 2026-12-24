@@ -261,6 +261,14 @@ class QdrantStore:
             wait=True,
         )
 
+    def set_owners(self, doc_id: str, owners: list[str]) -> None:
+        self._client.set_payload(
+            collection_name=self._settings.collection,
+            payload={"owners": list(owners)},
+            points=qm.FilterSelector(filter=doc_filter(doc_id)),
+            wait=True,
+        )
+
     def set_shared_with(self, doc_id: str, shared_with: list[str]) -> None:
         self._client.set_payload(
             collection_name=self._settings.collection,

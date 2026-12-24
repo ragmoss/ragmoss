@@ -197,6 +197,19 @@ class Database:
         ).fetchone()
         return User(**dict(row)) if row else None
 
+    def delete_user(self, user_id: str) -> None:
+        """Delete the user row; tokens/ownership/grants cascade."""
+        with self._lock:
+            self._conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+            self._conn.commit()
+
+    def owned_document_ids(self, user_id: str) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT doc_id FROM document_owners WHERE user_id = ? ORDER BY doc_id",
+            (user_id,),
+        ).fetchall()
+        return [r["doc_id"] for r in rows]
+
     def list_users(self) -> list[User]:
         rows = self._conn.execute(
             "SELECT id, username, created_at FROM users ORDER BY username"

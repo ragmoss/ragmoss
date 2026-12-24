@@ -72,6 +72,11 @@ class FakeQdrant:
     def delete_by_doc(self, doc_id: str) -> None:
         self.points = {k: v for k, v in self.points.items() if v["doc_id"] != doc_id}
 
+    def set_owners(self, doc_id: str, owners: list[str]) -> None:
+        for point in self.points.values():
+            if point["doc_id"] == doc_id:
+                point["owners"] = list(owners)
+
     def set_shared_with(self, doc_id: str, shared_with: list[str]) -> None:
         for point in self.points.values():
             if point["doc_id"] == doc_id:

@@ -115,6 +115,7 @@ class RagService:
         )
         if existing is not None:
             self.db.add_owner(existing.doc_id, user.id)
+            self.qdrant.set_owners(existing.doc_id, self.db.owners_of(existing.doc_id))
             self._audit(user.id, "rag_store", {"doc_id": existing.doc_id, "deduplicated": True})
             return StoreResult(doc_id=existing.doc_id, deduplicated=True, chunks=0)
 
@@ -272,10 +273,50 @@ class RagService:
         self._require_owner(doc_id, user.id)
         self.db.remove_owner(doc_id, user.id)
         self._audit(user.id, "rag_delete", {"doc_id": doc_id})
-        if not self.db.owners_of(doc_id):
-            self.qdrant.delete_by_doc(doc_id)
-            self.db.cancel_grants_for_document(doc_id)
-            self.db.delete_document_row(doc_id)
+        if self.db.owners_of(doc_id):
+            self.qdrant.set_owners(doc_id, self.db.owners_of(doc_id))
+            return
+        self.qdrant.delete_by_doc(doc_id)
+        self.db.cancel_grants_for_document(doc_id)
+        self.db.delete_document_row(doc_id)
+
+    def delete_user(self, *, user_id: str, delete_documents: bool = False) -> dict[str, Any]:
+        """Delete a user, preserving documents shared with others.
+
+        Co-owned documents stay (only this owner is removed). Documents
+        shared via accepted grants are preserved by promoting the
+        grantees to co-owners. With ``delete_documents=True``, documents
+        where the user is the sole owner are deleted from Qdrant and
+        SQLite instead of being preserved.
+        """
+        user = self.db.get_user(user_id)
+        if user is None:
+            raise NotFoundError(f"user {user_id} not found")
+        deleted_docs: list[str] = []
+        kept_docs: list[str] = []
+        for doc_id in self.db.owned_document_ids(user_id):
+            owners = self.db.owners_of(doc_id)
+            grantees = self.db.accepted_grantees(doc_id)
+            if len(owners) == 1 and delete_documents:
+                self.qdrant.delete_by_doc(doc_id)
+                self.db.cancel_grants_for_document(doc_id)
+                self.db.delete_document_row(doc_id)
+                deleted_docs.append(doc_id)
+                continue
+            if grantees:
+                for grantee_id in grantees:
+                    self.db.add_owner(doc_id, grantee_id)
+                self.db.cancel_grants_for_document(doc_id)
+            self.db.remove_owner(doc_id, user_id)
+            if self.db.owners_of(doc_id):
+                self.qdrant.set_owners(doc_id, self.db.owners_of(doc_id))
+            kept_docs.append(doc_id)
+        self.db.delete_user(user_id)
+        return {
+            "deleted_user": user.username,
+            "deleted_documents": deleted_docs,
+            "kept_documents": kept_docs,
+        }
 
     # -- sharing -------------------------------------------------------
 

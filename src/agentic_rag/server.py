@@ -36,6 +36,8 @@ def _current_user() -> User:
     token = get_access_token()
     if token is None or not token.claims:
         raise RuntimeError("authentication required")
+    if token.claims.get("admin"):
+        raise RuntimeError("admin token is not a user token")
     return User(
         id=token.claims["user_id"],
         username=token.claims.get("username", ""),
@@ -50,7 +52,14 @@ def create_app(
     embedding: EmbeddingClient,
 ) -> FastMCP:
     service = RagService(settings, db, qdrant, embedding)
-    app = FastMCP("rag-mcp", instructions=INSTRUCTIONS, auth=RagTokenVerifier(db))
+    app = FastMCP(
+        "rag-mcp", instructions=INSTRUCTIONS,
+        auth=RagTokenVerifier(
+            db,
+            admin_token=settings.admin_token.get_secret_value()
+            if settings.admin_token else None,
+        ),
+    )
 
     @app.custom_route("/health", methods=["GET"])
     async def health(_request: Any) -> JSONResponse:
@@ -184,6 +193,72 @@ def create_app(
             user=_current_user(), doc_id=doc_id, target_username=target_username
         )
         return {"status": "revoked", "doc_id": doc_id}
+
+    def _require_admin() -> None:
+        """Admin tools are authorized by the startup admin token only."""
+        token = get_access_token()
+        if token is None or not token.claims.get("admin"):
+            raise RuntimeError("admin token required")
+
+    @app.tool(
+        "admin_create_user",
+        description="Admin only (startup admin token): create a user.",
+    )
+    @_guard
+    async def admin_create_user(username: str) -> dict[str, str]:
+        _require_admin()
+        if db.get_user_by_username(username) is not None:
+            raise RuntimeError(f"user {username} already exists")
+        user = db.create_user(username)
+        db.audit(user_id=None, tool="admin_create_user", details={"username": username})
+        return {"user_id": user.id, "username": user.username}
+
+    @app.tool(
+        "admin_issue_token",
+        description="Admin only (startup admin token): issue a token, shown once.",
+    )
+    @_guard
+    async def admin_issue_token(
+        username: str, label: str | None = None, expires_days: int | None = None
+    ) -> dict[str, str]:
+        _require_admin()
+        user = db.get_user_by_username(username)
+        if user is None:
+            raise RuntimeError(f"user {username} not found")
+        token = RagService.generate_token()
+        db.create_token(user_id=user.id, token=token, label=label, expires_days=expires_days)
+        db.audit(user_id=None, tool="admin_issue_token", details={"username": username})
+        return {"token": token}
+
+    @app.tool(
+        "admin_list_users",
+        description="Admin only (startup admin token): list users.",
+    )
+    @_guard
+    async def admin_list_users() -> list[dict[str, str]]:
+        _require_admin()
+        return [
+            {"user_id": u.id, "username": u.username} for u in db.list_users()
+        ]
+
+    @app.tool(
+        "admin_delete_user",
+        description=(
+            "Admin only (startup admin token): delete a user. By default "
+            "documents are kept (shared ones are transferred to grantees as "
+            "co-owners). With delete_documents=true, sole-owner documents "
+            "are deleted from Qdrant and SQLite."
+        ),
+    )
+    @_guard
+    async def admin_delete_user(
+        username: str, delete_documents: bool = False
+    ) -> dict[str, Any]:
+        _require_admin()
+        target = db.get_user_by_username(username)
+        if target is None:
+            raise RuntimeError(f"user {username} not found")
+        return service.delete_user(user_id=target.id, delete_documents=delete_documents)
 
     @app.tool("rag_unshare", description="Leave a shared document (grantee only).")
     @_guard
