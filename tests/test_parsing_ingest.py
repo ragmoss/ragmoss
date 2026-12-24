@@ -29,9 +29,11 @@ def test_parse_pdf_keeps_page_numbers(tmp_path: Path):
 def test_parse_rejects_oversize_and_unknown(tmp_path: Path):
     path = tmp_path / "big.txt"
     path.write_text("x" * 100, encoding="utf-8")
-    with pytest.raises(Exception):
+    from ragmoss.errors import ValidationError
+
+    with pytest.raises(ValidationError):
         parse_file(path, max_doc_bytes=10)
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         parse_file(tmp_path / "x.xyz", max_doc_bytes=1000)
 
 
