@@ -180,7 +180,10 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
                 title=args.title, source=args.source, tags=tags,
             )
         )
-        print(f"Ingested {args.path}: doc_id={result.doc_id} chunks={result.chunks} dedup={result.deduplicated}")
+        print(
+            f"Ingested {args.path}: doc_id={result.doc_id} "
+            f"chunks={result.chunks} dedup={result.deduplicated}"
+        )
         return 0
     finally:
         db.close()
@@ -232,7 +235,9 @@ def build_parser() -> argparse.ArgumentParser:
     tlist = token_sub.add_parser("list")
     tlist.set_defaults(func=_cmd_tokens)
 
-    ingest = sub.add_parser("ingest", help="Ingest a file (.txt, .md, .pdf, .docx, .odt, .html, .epub)")
+    ingest = sub.add_parser(
+        "ingest", help="Ingest a file (.txt, .md, .pdf, .docx, .odt, .html, .epub)"
+    )
     ingest.add_argument("path")
     ingest.add_argument("--space", required=True)
     ingest.add_argument("--user", required=True, help="Username the file is ingested as")
