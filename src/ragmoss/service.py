@@ -239,7 +239,7 @@ class RagService:
         source: str | None = None,
         tags: list[str] | None = None,
     ) -> StoreResult:
-        """Ingest file bytes (MCP ``rag_upload_file`` and CLI). PDF chunks keep
+        """Ingest file bytes (HTTP /upload endpoint and CLI). PDF chunks keep
         their page number."""
         from .parsing import parse_bytes
 

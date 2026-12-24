@@ -125,9 +125,10 @@ First public release of Ragmoss:
 
 ## News
 
-- **2026-12-24 — First release.** `ragmoss 0.1.0`: MCP server,
-  Qdrant + SQLite, spaces, sharing, per-user tokens. See
-  [docs/news.md](docs/news.md).
+- **2026-12-24 — File upload endpoint.** `ragmoss 0.3.0`: files
+  (PDF, txt, md, docx, odt, html, epub) upload through
+  `POST /upload` (multipart, one request, no base64 through the
+  agent's context). See [docs/news.md](docs/news.md).
 
 ## Contributing
 

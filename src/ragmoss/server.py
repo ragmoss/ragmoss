@@ -29,7 +29,12 @@ INSTRUCTIONS = (
     "Self-hosted RAG memory for local AI agents. "
     "Search with rag_search before answering questions that may depend on "
     "stored knowledge, and save important facts with rag_store. "
-    "Use the space argument to scope searches to a category."
+    "Use the space argument to scope searches to a category. "
+    "To upload a FILE (PDF, .txt, .md, .docx, .odt, .html, .epub), use "
+    "the HTTP endpoint POST /upload on the same host/port: one multipart "
+    "request with fields file and space, header Authorization: Bearer "
+    "<token> — the file never passes through your context. There is no "
+    "MCP file-upload tool by design."
 )
 
 
@@ -69,6 +74,71 @@ def create_app(
         """Health."""
         return JSONResponse({"status": "ok"})
 
+    @app.custom_route("/upload", methods=["POST"])
+    async def upload_file(request: Any) -> JSONResponse:
+        """Upload a file as multipart/form-data (Bearer token required).
+
+        This is the preferred way to upload files: one command, no
+        base64, no chunking. Fields: ``file`` (the file), ``space``
+        (required), optional ``title``, ``source``, ``tags`` (comma-
+        separated). Returns ``{doc_id, deduplicated, chunks}``.
+        Example:
+
+        curl -X POST -H "Authorization: Bearer <token>" \
+            -F "file=@paper.pdf" -F "space=ai_articles" \
+            http://host:8765/upload
+        """
+        from starlette.requests import Request
+
+        req: Request = request
+        auth = req.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
+            return JSONResponse({"error": "missing Bearer token"}, status_code=401)
+        user = db.verify_token(auth[7:].strip())
+        if user is None:
+            return JSONResponse({"error": "invalid or revoked token"}, status_code=401)
+        try:
+            form = await req.form()
+        except Exception:  # nosec B110 - malformed multipart
+            return JSONResponse({"error": "malformed multipart form"}, status_code=400)
+        upload = form.get("file")
+        space = str(form.get("space", "")).strip()
+        if not space:
+            return JSONResponse({"error": "space is required"}, status_code=400)
+        if upload is None or not hasattr(upload, "read"):
+            return JSONResponse({"error": "file field is required"}, status_code=400)
+        data = await upload.read()
+        filename = getattr(upload, "filename", None) or "upload"
+        title = str(form.get("title") or "") or None
+        source = str(form.get("source") or "") or None
+        raw_tags = str(form.get("tags") or "")
+        tags = [t.strip() for t in raw_tags.split(",") if t.strip()] or None
+        if space not in service.list_spaces(user=user):
+            scopes = db.scopes_for_token(auth[7:].strip())
+            if scopes is not None and "create_spaces" not in scopes:
+                return JSONResponse(
+                    {"error": "token lacks scope: create_spaces"}, status_code=403
+                )
+        try:
+            result = await service.ingest_bytes(
+                user=user,
+                filename=filename,
+                data=data,
+                space=space,
+                title=title,
+                source=source,
+                tags=tags,
+            )
+        except RagError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(
+            {
+                "doc_id": result.doc_id,
+                "deduplicated": result.deduplicated,
+                "chunks": result.chunks,
+            }
+        )
+
     def _guard(fn):
         """Convert domain errors into MCP tool errors with clear text."""
 
@@ -83,57 +153,15 @@ def create_app(
         return wrapper
 
     @app.tool(
-        "rag_upload_file",
-        description=(
-            "Upload a FILE (not text) into a space: PDF, .txt, .md, .docx, "
-            ".odt, .html, .epub. Pass the raw file bytes as base64 plus the "
-            "original filename (the extension decides the parser). The file is "
-            "parsed (PDF keeps page numbers), chunked, embedded and indexed. "
-            "Uploading identical content is deduplicated. Use this instead of "
-            "rag_store for any file."
-        ),
-    )
-    @_guard
-    async def rag_upload_file(
-        filename: str,
-        content_base64: str,
-        space: str,
-        title: str | None = None,
-        source: str | None = None,
-        tags: list[str] | None = None,
-    ) -> dict[str, Any]:
-        """Rag Upload File."""
-        import base64 as _base64
-        import binascii
-
-        _require_scope("upload")
-        if space not in service.list_spaces(user=_current_user()):
-            _require_scope("create_spaces")
-        try:
-            data = _base64.b64decode(content_base64, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise RuntimeError("content_base64 is not valid base64") from exc
-        result = await service.ingest_bytes(
-            user=_current_user(),
-            filename=filename,
-            data=data,
-            space=space,
-            title=title,
-            source=source,
-            tags=tags,
-        )
-        return {
-            "doc_id": result.doc_id,
-            "deduplicated": result.deduplicated,
-            "chunks": result.chunks,
-        }
-
-    @app.tool(
         "rag_store",
         description=(
-            "Store PLAIN TEXT (no files) into a space: chunked, embedded and "
-            "indexed. Re-uploading identical text is deduplicated. For PDF or "
-            "any file use rag_upload_file instead."
+            "Store PLAIN TEXT (not files) into a space. Arguments: text "
+            "(the content itself), space (category, e.g. notes), optional "
+            "title, source (where it came from), tags. The text is chunked, "
+            "embedded and indexed; re-storing identical text is deduplicated "
+            "and the second uploader becomes a co-owner. For PDF or any "
+            "file, use the /upload HTTP endpoint instead (multipart, "
+            "field 'file' plus 'space', Authorization: Bearer header)."
         ),
     )
     @_guard
@@ -165,11 +193,15 @@ def create_app(
     @app.tool(
         "rag_search",
         description=(
-            "Search already-stored knowledge (not upload). "
-            "Use space to restrict to one category. "
-            "mode: hybrid (dense + BM25, default), dense, or keyword. "
-            "visibility: all (default), mine (own only), or shared (shared-in only). "
-            "spaces: search several spaces at once (overrides space)."
+            "Search already-stored knowledge (read-only; never uploads). "
+            "Arguments: query (the question or keywords), optional space "
+            "(restrict to one category), top_k (max results, default 10), "
+            "mode (hybrid = dense + BM25, default; dense = vector only; "
+            "keyword = BM25 only), visibility (all = own + shared-in, "
+            "default; mine = only documents you own; shared = only "
+            "documents shared with you), optional spaces (search several "
+            "spaces at once; overrides space). Returns hits with score, "
+            "doc_id, chunk_index, text and heading_path."
         ),
     )
     @_guard
@@ -208,8 +240,9 @@ def create_app(
     @app.tool(
         "rag_list_spaces",
         description=(
-            "List the spaces visible to the current user "
-            "(pick a space before storing/searching)."
+            "List the spaces visible to the current user. Call this first "
+            "before storing or searching to pick a valid space. Takes no "
+            "arguments. Returns a list of space names."
         ),
     )
     @_guard
@@ -221,9 +254,10 @@ def create_app(
     @app.tool(
         "rag_list_documents",
         description=(
-            "List document metadata (id, title, space, chunk count) visible to "
-            "the current user, optionally filtered per space. Use "
-            "rag_get_document for the full text."
+            "List documents visible to the current user (metadata only: "
+            "doc_id, title, space, chunk count). Optional argument: "
+            "space (restrict to one category). Use rag_get_document "
+            "for the full text of one document."
         ),
     )
     @_guard
@@ -234,7 +268,11 @@ def create_app(
 
     @app.tool(
         "rag_get_document",
-        description="Fetch the full text of one document by id, if visible to the current user.",
+        description=(
+            "Fetch the full text of one document by doc_id (from "
+            "rag_list_documents or rag_search). Fails if the document is "
+            "not visible to the current user."
+        ),
     )
     @_guard
     async def rag_get_document(doc_id: str) -> dict[str, Any]:
@@ -245,9 +283,9 @@ def create_app(
     @app.tool(
         "rag_delete",
         description=(
-            "Remove the current user's ownership of a document. If you are the "
-            "only owner, the document is deleted for everyone; if others own "
-            "it, it stays for them."
+            "Remove the current user's ownership of a document (by doc_id). "
+            "If you are the only owner, the document is deleted for "
+            "everyone; if others own it, it stays for them."
         ),
     )
     @_guard
@@ -260,8 +298,8 @@ def create_app(
     @app.tool(
         "rag_stats",
         description=(
-            "Counts of visible documents and chunks per space "
-            "(storage overview only, no content)."
+            "Storage overview: counts of visible documents and chunks "
+            "per space. Takes no arguments; returns no content."
         ),
     )
     @_guard
@@ -273,8 +311,9 @@ def create_app(
     @app.tool(
         "rag_share",
         description=(
-            "Ask another user (by username) to accept access to a document you "
-            "own. The document appears to them only after they accept with "
+            "Ask another user (by username) to accept read access to a "
+            "document you own. Arguments: doc_id, target_username. The "
+            "document appears to them only after they accept with "
             "rag_accept_share."
         ),
     )
@@ -287,8 +326,10 @@ def create_app(
     @app.tool(
         "rag_list_share_requests",
         description=(
-            "List pending share requests addressed to the current user "
-            "(documents others shared with you, awaiting accept/decline)."
+            "List pending share requests addressed to the current user: "
+            "documents others shared with you, awaiting your decision. "
+            "Each request has a grant_id — use it with rag_accept_share "
+            "or rag_decline_share."
         ),
     )
     @_guard
@@ -299,7 +340,11 @@ def create_app(
 
     @app.tool(
         "rag_accept_share",
-        description="Accept a pending share request by grant_id (from rag_list_share_requests).",
+        description=(
+            "Accept a pending share request by grant_id (from "
+            "rag_list_share_requests). After accepting, the document is "
+            "visible to you in rag_search with visibility=all or shared."
+        ),
     )
     @_guard
     async def rag_accept_share(grant_id: int) -> dict[str, str]:
@@ -310,7 +355,10 @@ def create_app(
 
     @app.tool(
         "rag_decline_share",
-        description="Decline a pending share request by grant_id.",
+        description=(
+            "Decline a pending share request by grant_id (from "
+            "rag_list_share_requests)."
+        ),
     )
     @_guard
     async def rag_decline_share(grant_id: int) -> dict[str, str]:
@@ -322,8 +370,9 @@ def create_app(
     @app.tool(
         "rag_revoke_share",
         description=(
-            "Revoke an accepted share (owner only): the target user loses "
-            "read access to the document."
+            "Revoke an accepted share (owner only). Arguments: doc_id, "
+            "target_username. The target user immediately loses read "
+            "access to the document."
         ),
     )
     @_guard
@@ -411,8 +460,8 @@ def create_app(
     @app.tool(
         "rag_unshare",
         description=(
-            "Leave a shared document (grantee only): drop read access you "
-            "were granted, without deleting anything."
+            "Leave a shared document (grantee only, by doc_id): drop the "
+            "read access you were granted, without deleting anything."
         ),
     )
     @_guard

@@ -22,24 +22,24 @@ is deduplicated; a second uploader becomes a co-owner.
 
 Returns `doc_id`, `deduplicated`, `chunks`.
 
-### `rag_upload_file`
+### Uploading files: `POST /upload`
 
 Upload a **file** (not text) into a space: PDF, `.txt`, `.md`, `.docx`,
-`.odt`, `.html`, `.epub`. The file is parsed (PDF keeps page numbers),
-chunked, embedded, and indexed. Identical content is deduplicated;
-a second uploader becomes a co-owner. Use this for every file;
-use `rag_store` only for plain text.
+`.odt`, `.html`, `.epub`. This is an HTTP endpoint, not an MCP tool:
+one multipart request, the file never passes through the agent's
+context. The file is parsed (PDF keeps page numbers), chunked,
+embedded, and indexed. Identical content is deduplicated; a second
+uploader becomes a co-owner.
 
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `filename` | string | yes | Original file name; the extension selects the parser. |
-| `content_base64` | string | yes | Raw file bytes, base64-encoded. |
-| `space` | string | yes | Category, e.g. `ai-articles`. |
-| `title` | string | no | Display title (defaults to the file stem). |
-| `source` | string | no | Where the file came from. |
-| `tags` | list[string] | no | Free-form tags. |
+```bash
+curl -X POST -H "Authorization: Bearer <token>" \
+  -F "file=@paper.pdf" -F "space=ai_articles" \
+  http://host:8765/upload
+```
 
-Returns `doc_id`, `deduplicated`, `chunks`.
+Fields: `file` (required), `space` (required), plus optional `title`,
+`source`, `tags` (comma-separated). Returns `{doc_id, deduplicated,
+chunks}`.
 
 ### `rag_search`
 

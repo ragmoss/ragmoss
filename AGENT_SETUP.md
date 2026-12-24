@@ -42,6 +42,20 @@ If anything is unclear from the context, ask the user:
 9. Smoke test: store a document with `rag_store`, search it with
    `rag_search`, and confirm another user cannot see it.
 
+## 3b. Uploading files (daily use)
+
+Upload files with the HTTP endpoint, not through the MCP tools:
+
+```bash
+curl -X POST -H "Authorization: Bearer <token>" \
+  -F "file=@paper.pdf" -F "space=ai_articles" \
+  http://host:8765/upload
+```
+
+It returns `{doc_id, deduplicated, chunks}`. There is no MCP
+file-upload tool by design: files must not pass through the agent's
+context.
+
 ## 4. Report back
 
 Summarize what was configured (without secrets), which commands
