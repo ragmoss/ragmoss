@@ -54,14 +54,14 @@ def test_visibility_filter_modes():
     from ragmoss.qdrant_store import visibility_filter
 
     mine = visibility_filter("u1", visibility="mine")
-    assert len(mine.must) == 1 and len(mine.should or []) == 0
-    assert mine.must[0].key == "owners"
+    assert len(mine.must) == 1
+    assert mine.must[0].must[0].key == "owners"
     shared = visibility_filter("u1", visibility="shared")
-    assert shared.must[0].key == "shared_with"
+    assert shared.must[0].must[0].key == "shared_with"
     all_f = visibility_filter("u1", visibility="all")
-    assert len(all_f.should) == 2
-    assert {c.key for c in all_f.should} == {"owners", "shared_with"}
-    assert isinstance(all_f.should[0], qm.FieldCondition)
+    assert len(all_f.must) == 1
+    assert {c.key for c in all_f.must[0].should} == {"owners", "shared_with"}
+    assert isinstance(all_f.must[0].should[0], qm.FieldCondition)
 
 
 def test_auth_error_detection():
