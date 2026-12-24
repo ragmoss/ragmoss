@@ -21,6 +21,7 @@ from .embeddings import EmbeddingClient
 from .errors import RagError
 from .qdrant_store import QdrantStore
 from .service import RagService
+from .web import register_web_routes
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +54,11 @@ def create_app(
 ) -> FastMCP:
     service = RagService(settings, db, qdrant, embedding)
     app = FastMCP(
-        "ragmoss", instructions=INSTRUCTIONS,
+        "ragmoss",
+        instructions=INSTRUCTIONS,
         auth=RagTokenVerifier(
             db,
-            admin_token=settings.admin_token.get_secret_value()
-            if settings.admin_token else None,
+            admin_token=settings.admin_token.get_secret_value() if settings.admin_token else None,
         ),
     )
 
@@ -92,9 +93,16 @@ def create_app(
         source: str | None = None,
         tags: list[str] | None = None,
     ) -> dict[str, Any]:
+        _require_scope("upload")
+        if space not in service.list_spaces(user=_current_user()):
+            _require_scope("create_spaces")
         result = await service.store(
-            user=_current_user(), text=text, space=space,
-            title=title, source=source, tags=tags,
+            user=_current_user(),
+            text=text,
+            space=space,
+            title=title,
+            source=source,
+            tags=tags,
         )
         return {
             "doc_id": result.doc_id,
@@ -113,14 +121,18 @@ def create_app(
     async def rag_search(
         query: str, space: str | None = None, top_k: int = 10, mode: str = "hybrid"
     ) -> list[dict[str, Any]]:
+        _require_scope("read")
         hits = await service.search(
             user=_current_user(), query=query, space=space, top_k=top_k, mode=mode
         )
         return [
             {
-                "score": hit.score, "doc_id": hit.doc_id,
-                "chunk_index": hit.chunk_index, "text": hit.text,
-                "heading_path": hit.heading_path, "space": hit.space,
+                "score": hit.score,
+                "doc_id": hit.doc_id,
+                "chunk_index": hit.chunk_index,
+                "text": hit.text,
+                "heading_path": hit.heading_path,
+                "space": hit.space,
                 "title": hit.title,
             }
             for hit in hits
@@ -129,6 +141,7 @@ def create_app(
     @app.tool("rag_list_spaces", description="List spaces visible to the current user.")
     @_guard
     async def rag_list_spaces() -> list[str]:
+        _require_scope("read")
         return service.list_spaces(user=_current_user())
 
     @app.tool(
@@ -137,22 +150,26 @@ def create_app(
     )
     @_guard
     async def rag_list_documents(space: str | None = None) -> list[dict[str, Any]]:
+        _require_scope("read")
         return service.list_documents(user=_current_user(), space=space)
 
     @app.tool("rag_get_document", description="Fetch a full document by id, if visible.")
     @_guard
     async def rag_get_document(doc_id: str) -> dict[str, Any]:
+        _require_scope("read")
         return service.get_document(user=_current_user(), doc_id=doc_id)
 
     @app.tool("rag_delete", description="Remove the current user's ownership of a document.")
     @_guard
     async def rag_delete(doc_id: str) -> dict[str, str]:
+        _require_scope("delete")
         service.delete(user=_current_user(), doc_id=doc_id)
         return {"status": "deleted", "doc_id": doc_id}
 
     @app.tool("rag_stats", description="Counts of visible documents and chunks per space.")
     @_guard
     async def rag_stats() -> dict[str, dict[str, int]]:
+        _require_scope("read")
         return service.stats(user=_current_user())
 
     @app.tool(
@@ -161,6 +178,7 @@ def create_app(
     )
     @_guard
     async def rag_share(doc_id: str, target_username: str) -> dict[str, Any]:
+        _require_scope("share")
         return service.share(user=_current_user(), doc_id=doc_id, target_username=target_username)
 
     @app.tool(
@@ -169,17 +187,20 @@ def create_app(
     )
     @_guard
     async def rag_list_share_requests() -> list[dict[str, Any]]:
+        _require_scope("accept")
         return service.list_share_requests(user=_current_user())
 
     @app.tool("rag_accept_share", description="Accept a pending share request.")
     @_guard
     async def rag_accept_share(grant_id: int) -> dict[str, str]:
+        _require_scope("accept")
         service.accept_share(user=_current_user(), grant_id=grant_id)
         return {"status": "accepted", "grant_id": str(grant_id)}
 
     @app.tool("rag_decline_share", description="Decline a pending share request.")
     @_guard
     async def rag_decline_share(grant_id: int) -> dict[str, str]:
+        _require_scope("accept")
         service.decline_share(user=_current_user(), grant_id=grant_id)
         return {"status": "declined", "grant_id": str(grant_id)}
 
@@ -189,9 +210,8 @@ def create_app(
     )
     @_guard
     async def rag_revoke_share(doc_id: str, target_username: str) -> dict[str, str]:
-        service.revoke_share(
-            user=_current_user(), doc_id=doc_id, target_username=target_username
-        )
+        _require_scope("share")
+        service.revoke_share(user=_current_user(), doc_id=doc_id, target_username=target_username)
         return {"status": "revoked", "doc_id": doc_id}
 
     def _require_admin() -> None:
@@ -200,35 +220,61 @@ def create_app(
         if token is None or not token.claims.get("admin"):
             raise RuntimeError("admin token required")
 
+    def _require_scope(scope: str) -> None:
+        """Enforce a token capability scope. Legacy tokens (scopes=None) pass."""
+        token = get_access_token()
+        if token is None or not token.claims:
+            raise RuntimeError("authentication required")
+        scopes = token.claims.get("scopes")
+        if scopes is not None and scope not in scopes:
+            raise RuntimeError(f"token lacks scope: {scope}")
+
     @app.tool(
         "admin_create_user",
-        description="Admin only (startup admin token): create a user.",
+        description=(
+            "Admin only: create a user. The password hash is set only here, once, at creation."
+        ),
     )
     @_guard
-    async def admin_create_user(username: str) -> dict[str, str]:
+    async def admin_create_user(
+        username: str, password_hash: str | None = None, password: str | None = None
+    ) -> dict[str, str]:
         _require_admin()
         if db.get_user_by_username(username) is not None:
             raise RuntimeError(f"user {username} already exists")
-        user = db.create_user(username)
+        if password_hash and password:
+            raise RuntimeError("pass either password_hash or password, not both")
+        if password:
+            from .passwords import hash_password
+
+            password_hash = hash_password(password)
+        user = db.create_user(username, password_hash=password_hash)
         db.audit(user_id=None, tool="admin_create_user", details={"username": username})
         return {"user_id": user.id, "username": user.username}
 
     @app.tool(
-        "admin_issue_token",
-        description="Admin only (startup admin token): issue a token, shown once.",
+        "admin_disable_user", description="Admin only: disable a user (all tokens stop working)."
     )
     @_guard
-    async def admin_issue_token(
-        username: str, label: str | None = None, expires_days: int | None = None
-    ) -> dict[str, str]:
+    async def admin_disable_user(username: str) -> dict[str, str]:
         _require_admin()
         user = db.get_user_by_username(username)
         if user is None:
             raise RuntimeError(f"user {username} not found")
-        token = RagService.generate_token()
-        db.create_token(user_id=user.id, token=token, label=label, expires_days=expires_days)
-        db.audit(user_id=None, tool="admin_issue_token", details={"username": username})
-        return {"token": token}
+        db.set_user_status(user.id, "disabled")
+        db.audit(user_id=None, tool="admin_disable_user", details={"username": username})
+        return {"status": "disabled", "username": username}
+
+    @app.tool("admin_enable_user", description="Admin only: re-enable a user.")
+    @_guard
+    async def admin_enable_user(username: str) -> dict[str, str]:
+        _require_admin()
+        user = db.get_user_by_username(username)
+        if user is None:
+            raise RuntimeError(f"user {username} not found")
+        db.set_user_status(user.id, "active")
+        db.audit(user_id=None, tool="admin_enable_user", details={"username": username})
+        return {"status": "active", "username": username}
 
     @app.tool(
         "admin_list_users",
@@ -237,9 +283,7 @@ def create_app(
     @_guard
     async def admin_list_users() -> list[dict[str, str]]:
         _require_admin()
-        return [
-            {"user_id": u.id, "username": u.username} for u in db.list_users()
-        ]
+        return [{"user_id": u.id, "username": u.username} for u in db.list_users()]
 
     @app.tool(
         "admin_delete_user",
@@ -252,9 +296,11 @@ def create_app(
     )
     @_guard
     async def admin_delete_user(
-        username: str, delete_documents: bool = False
+        username: str, delete_documents: bool = False, confirm: str = ""
     ) -> dict[str, Any]:
         _require_admin()
+        if confirm != f"Yes, i want to delete my account {username}":
+            raise RuntimeError("confirmation phrase does not match")
         target = db.get_user_by_username(username)
         if target is None:
             raise RuntimeError(f"user {username} not found")
@@ -263,7 +309,9 @@ def create_app(
     @app.tool("rag_unshare", description="Leave a shared document (grantee only).")
     @_guard
     async def rag_unshare(doc_id: str) -> dict[str, str]:
+        _require_scope("accept")
         service.unshare(user=_current_user(), doc_id=doc_id)
         return {"status": "unshared", "doc_id": doc_id}
 
+    register_web_routes(app, settings, db, service)
     return app

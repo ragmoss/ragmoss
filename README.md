@@ -65,8 +65,8 @@ Requirements: Docker, Qdrant ≥ 1.20, an embedding service
 ```bash
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
-docker compose run --rm ragmoss users create alice
-docker compose run --rm ragmoss tokens issue alice --label pi
+docker compose run --rm ragmoss users create alice --password-hash '<argon2-hash>'
+docker compose run --rm ragmoss login alice '<password>' --label pi
 ```
 
 Configure pi (`~/.pi/agent/mcp.json`):

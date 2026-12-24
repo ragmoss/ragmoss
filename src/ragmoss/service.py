@@ -24,6 +24,7 @@ from .errors import (
     PermissionDeniedError,
     ValidationError,
 )
+from .filestorage import FileStorage, raw_hash
 from .hashing import content_hash, normalize_text
 from .qdrant_store import QdrantStore, visibility_filter
 
@@ -53,11 +54,13 @@ class RagService:
         db: Database,
         qdrant: QdrantStore,
         embedding: EmbeddingClient,
+        file_storage: FileStorage | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.qdrant = qdrant
         self.embedding = embedding
+        self.file_storage = file_storage or FileStorage(settings)
 
     # -- helpers -------------------------------------------------------
 
@@ -103,13 +106,9 @@ class RagService:
         if not text.strip():
             raise ValidationError("text must not be empty")
         if len(text.encode("utf-8")) > self.settings.max_doc_bytes:
-            raise ValidationError(
-                f"document exceeds max_doc_bytes ({self.settings.max_doc_bytes})"
-            )
+            raise ValidationError(f"document exceeds max_doc_bytes ({self.settings.max_doc_bytes})")
         if len(text) > self.settings.max_doc_chars:
-            raise ValidationError(
-                f"document exceeds max_doc_chars ({self.settings.max_doc_chars})"
-            )
+            raise ValidationError(f"document exceeds max_doc_chars ({self.settings.max_doc_chars})")
         digest = content_hash(text)
         existing = self.db.find_by_hash(
             content_hash=digest, embedding_model=self.settings.embedding_model
@@ -122,21 +121,31 @@ class RagService:
 
         doc_id = str(uuid4())
         self.db.insert_document_pending(
-            doc_id=doc_id, content_hash=digest,
+            doc_id=doc_id,
+            content_hash=digest,
             embedding_model=self.settings.embedding_model,
             embedding_dim=self.settings.embedding_dim or 1024,
-            space=space.strip(), title=title, source=source,
-            tags=tags or [], text=normalize_text(text),
+            space=space.strip(),
+            title=title,
+            source=source,
+            tags=tags or [],
+            text=normalize_text(text),
         )
         self.db.add_owner(doc_id, user.id)
         try:
             chunks = chunk_text(
-                text, chunk_chars=self.settings.chunk_chars,
+                text,
+                chunk_chars=self.settings.chunk_chars,
                 overlap_chars=self.settings.overlap_chars,
             )
             await self._embed_and_index(
-                doc_id, chunks, space=space.strip(), title=title,
-                source=source, tags=tags or [], shared_with=[],
+                doc_id,
+                chunks,
+                space=space.strip(),
+                title=title,
+                source=source,
+                tags=tags or [],
+                shared_with=[],
             )
         except Exception:
             # Leave the document pending so startup reconciliation retries it.
@@ -145,25 +154,42 @@ class RagService:
         return StoreResult(doc_id=doc_id, deduplicated=False, chunks=len(chunks))
 
     async def _embed_and_index(
-        self, doc_id: str, chunks: list, *, space: str, title: str | None,
-        source: str | None, tags: list[str], shared_with: list[str],
+        self,
+        doc_id: str,
+        chunks: list,
+        *,
+        space: str,
+        title: str | None,
+        source: str | None,
+        tags: list[str],
+        shared_with: list[str],
     ) -> None:
         vectors = await self.embedding.embed([c.embed_text for c in chunks])
         if len(vectors) != len(chunks):
             raise ValueError("embedding service returned the wrong number of vectors")
         self.db.replace_chunks(
             doc_id,
-            [ChunkRow(doc_id=doc_id, chunk_index=i, text=c.text,
-                      heading_path=c.heading_path, page=c.page)
-             for i, c in enumerate(chunks)],
+            [
+                ChunkRow(
+                    doc_id=doc_id,
+                    chunk_index=i,
+                    text=c.text,
+                    heading_path=c.heading_path,
+                    page=c.page,
+                )
+                for i, c in enumerate(chunks)
+            ],
         )
         await asyncio.to_thread(
             self.qdrant.upsert_chunks,
-            doc_id=doc_id, space=space, title=title, source=source,
-            tags=tags, owners=self.db.owners_of(doc_id),
-            shared_with=shared_with, chunks=[
-                (c.text, vectors[i], c.heading_path, c.page) for i, c in enumerate(chunks)
-            ],
+            doc_id=doc_id,
+            space=space,
+            title=title,
+            source=source,
+            tags=tags,
+            owners=self.db.owners_of(doc_id),
+            shared_with=shared_with,
+            chunks=[(c.text, vectors[i], c.heading_path, c.page) for i, c in enumerate(chunks)],
         )
         self.db.set_status(doc_id, "indexed")
 
@@ -185,9 +211,7 @@ class RagService:
         pages = parse_file(path, max_doc_bytes=self.settings.max_doc_bytes)
         full_text = "\n\n".join(text for _page, text in pages)
         if len(full_text) > self.settings.max_doc_chars:
-            raise ValidationError(
-                f"document exceeds max_doc_chars ({self.settings.max_doc_chars})"
-            )
+            raise ValidationError(f"document exceeds max_doc_chars ({self.settings.max_doc_chars})")
         digest = content_hash(full_text)
         existing = self.db.find_by_hash(
             content_hash=digest, embedding_model=self.settings.embedding_model
@@ -199,26 +223,43 @@ class RagService:
             return StoreResult(doc_id=existing.doc_id, deduplicated=True, chunks=0)
         doc_id = str(uuid4())
         self.db.insert_document_pending(
-            doc_id=doc_id, content_hash=digest,
+            doc_id=doc_id,
+            content_hash=digest,
             embedding_model=self.settings.embedding_model,
             embedding_dim=self.settings.embedding_dim or 1024,
-            space=space.strip(), title=title or path.stem,
-            source=source or str(path), tags=tags or [],
+            space=space.strip(),
+            title=title or path.stem,
+            source=source or str(path),
+            tags=tags or [],
             text=normalize_text(full_text),
         )
         self.db.add_owner(doc_id, user.id)
+        if self.file_storage.enabled:
+            raw = path.read_bytes()
+            self.file_storage.save(
+                doc_id=doc_id,
+                content_hash=raw_hash(raw),
+                data=raw,
+                suffix=path.suffix.lower(),
+            )
         chunks = []
         for page, page_text in pages:
             for chunk in chunk_text(
-                page_text, chunk_chars=self.settings.chunk_chars,
+                page_text,
+                chunk_chars=self.settings.chunk_chars,
                 overlap_chars=self.settings.overlap_chars,
             ):
                 chunks.append(
                     type(chunk)(text=chunk.text, heading_path=chunk.heading_path, page=page)
                 )
         await self._embed_and_index(
-            doc_id, chunks, space=space.strip(), title=title or path.stem,
-            source=source or str(path), tags=tags or [], shared_with=[],
+            doc_id,
+            chunks,
+            space=space.strip(),
+            title=title or path.stem,
+            source=source or str(path),
+            tags=tags or [],
+            shared_with=[],
         )
         self._audit(user.id, "rag_ingest", {"doc_id": doc_id, "chunks": len(chunks)})
         return StoreResult(doc_id=doc_id, deduplicated=False, chunks=len(chunks))
@@ -229,12 +270,17 @@ class RagService:
         for doc in self.db.pending_documents():
             try:
                 chunks = chunk_text(
-                    doc.text, chunk_chars=self.settings.chunk_chars,
+                    doc.text,
+                    chunk_chars=self.settings.chunk_chars,
                     overlap_chars=self.settings.overlap_chars,
                 )
                 await self._embed_and_index(
-                    doc.doc_id, chunks, space=doc.space, title=doc.title,
-                    source=doc.source, tags=doc.tags,
+                    doc.doc_id,
+                    chunks,
+                    space=doc.space,
+                    title=doc.title,
+                    source=doc.source,
+                    tags=doc.tags,
                     shared_with=self.db.accepted_grantees(doc.doc_id),
                 )
                 recovered += 1
@@ -262,28 +308,38 @@ class RagService:
         if mode == "keyword":
             raw = await asyncio.to_thread(
                 self.qdrant.search_text,
-                query_text=query, flt=flt, limit=top_k,
+                query_text=query,
+                flt=flt,
+                limit=top_k,
             )
         elif mode == "dense":
             vector = await self.embedding.embed([query])
             raw = await asyncio.to_thread(
                 self.qdrant.search_dense,
-                query_vector=vector[0], flt=flt, limit=top_k,
+                query_vector=vector[0],
+                flt=flt,
+                limit=top_k,
             )
         else:
             vector = await self.embedding.embed([query])
             raw = await asyncio.to_thread(
                 self.qdrant.search_hybrid,
-                query_text=query, query_vector=vector[0], flt=flt,
-                limit=top_k, prefetch_limit=self.settings.prefetch_limit,
+                query_text=query,
+                query_vector=vector[0],
+                flt=flt,
+                limit=top_k,
+                prefetch_limit=self.settings.prefetch_limit,
             )
         self._audit(user.id, "rag_search", {"space": space, "top_k": top_k, "mode": mode})
         return [
             SearchHit(
                 score=float(hit.get("score") or 0.0),
-                doc_id=hit["doc_id"], chunk_index=hit["chunk_index"],
-                text=hit["text"], heading_path=list(hit.get("heading_path") or []),
-                space=hit.get("space"), title=hit.get("title"),
+                doc_id=hit["doc_id"],
+                chunk_index=hit["chunk_index"],
+                text=hit["text"],
+                heading_path=list(hit.get("heading_path") or []),
+                space=hit.get("space"),
+                title=hit.get("title"),
             )
             for hit in raw
         ]
@@ -300,8 +356,12 @@ class RagService:
         self._audit(user.id, "rag_list_documents", {"space": space, "count": len(docs)})
         return [
             {
-                "doc_id": d.doc_id, "space": d.space, "title": d.title,
-                "source": d.source, "tags": d.tags, "status": d.status,
+                "doc_id": d.doc_id,
+                "space": d.space,
+                "title": d.title,
+                "source": d.source,
+                "tags": d.tags,
+                "status": d.status,
                 "created_at": d.created_at,
             }
             for d in docs
@@ -312,11 +372,19 @@ class RagService:
         chunks = self.db.get_chunks(doc_id)
         self._audit(user.id, "rag_get_document", {"doc_id": doc_id})
         return {
-            "doc_id": doc.doc_id, "space": doc.space, "title": doc.title,
-            "source": doc.source, "tags": doc.tags, "text": doc.text,
+            "doc_id": doc.doc_id,
+            "space": doc.space,
+            "title": doc.title,
+            "source": doc.source,
+            "tags": doc.tags,
+            "text": doc.text,
             "chunks": [
-                {"chunk_index": c.chunk_index, "text": c.text,
-                 "heading_path": list(c.heading_path), "page": c.page}
+                {
+                    "chunk_index": c.chunk_index,
+                    "text": c.text,
+                    "heading_path": list(c.heading_path),
+                    "page": c.page,
+                }
                 for c in chunks
             ],
         }
@@ -334,6 +402,7 @@ class RagService:
             self.qdrant.set_owners(doc_id, self.db.owners_of(doc_id))
             return
         self.qdrant.delete_by_doc(doc_id)
+        self.file_storage.delete_doc(doc_id)
         self.db.cancel_grants_for_document(doc_id)
         self.db.delete_document_row(doc_id)
 
@@ -356,6 +425,7 @@ class RagService:
             grantees = self.db.accepted_grantees(doc_id)
             if len(owners) == 1 and delete_documents:
                 self.qdrant.delete_by_doc(doc_id)
+                self.file_storage.delete_doc(doc_id)
                 self.db.cancel_grants_for_document(doc_id)
                 self.db.delete_document_row(doc_id)
                 deleted_docs.append(doc_id)
@@ -394,20 +464,26 @@ class RagService:
         grant = self.db.create_grant(doc_id=doc_id, owner_id=user.id, grantee_id=target.id)
         self._audit(user.id, "rag_share", {"doc_id": doc_id, "grant_id": grant.id})
         return {
-            "grant_id": grant.id, "doc_id": doc_id,
-            "grantee": target.username, "status": "pending",
+            "grant_id": grant.id,
+            "doc_id": doc_id,
+            "grantee": target.username,
+            "status": "pending",
         }
 
     def list_share_requests(self, *, user: User) -> list[dict[str, Any]]:
         requests = []
         for grant in self.db.grants_for_grantee(user.id):
             doc = self.db.get_document(grant.doc_id)
-            requests.append({
-                "grant_id": grant.id, "doc_id": grant.doc_id,
-                "space": doc.space if doc else None,
-                "title": doc.title if doc else None,
-                "owner_id": grant.owner_id, "created_at": grant.created_at,
-            })
+            requests.append(
+                {
+                    "grant_id": grant.id,
+                    "doc_id": grant.doc_id,
+                    "space": doc.space if doc else None,
+                    "title": doc.title if doc else None,
+                    "owner_id": grant.owner_id,
+                    "created_at": grant.created_at,
+                }
+            )
         self._audit(user.id, "rag_list_share_requests", {"count": len(requests)})
         return requests
 

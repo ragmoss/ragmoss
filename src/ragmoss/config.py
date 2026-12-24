@@ -36,9 +36,7 @@ class Settings(BaseSettings):
 
     embedding_url: str | None = Field(
         default=None,
-        validation_alias=AliasChoices(
-            "EMBEDDING_BASE_URL", "EMBEDDING_URL", "RAG_EMBEDDING_URL"
-        ),
+        validation_alias=AliasChoices("EMBEDDING_BASE_URL", "EMBEDDING_URL", "RAG_EMBEDDING_URL"),
     )
     embedding_model: str = Field(
         default="Qwen/Qwen3-Embedding-0.6B",
@@ -76,6 +74,18 @@ class Settings(BaseSettings):
     tls_key: Path | None = Field(
         default=None, validation_alias=AliasChoices("RAG_TLS_KEY", "TLS_KEY")
     )
+
+    # Optional original-file storage, encrypted at rest with one
+    # server key. Disabled when file_storage_dir is None.
+    file_storage_dir: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices("RAG_FILE_STORAGE_DIR", "FILE_STORAGE_DIR"),
+    )
+    storage_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("RAG_STORAGE_KEY", "STORAGE_KEY"),
+    )
+    session_ttl_hours: int = Field(default=8, ge=1, le=24)
 
     chunk_chars: int = Field(default=800, gt=0)
     overlap_chars: int = Field(default=120, ge=0)

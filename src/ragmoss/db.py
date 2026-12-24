@@ -97,6 +97,8 @@ class User:
     id: str
     username: str
     created_at: str
+    password_hash: str | None = None
+    status: str = "active"
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,7 @@ class TokenRecord:
     created_at: str
     expires_at: str | None
     revoked_at: str | None
+    scopes: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +178,26 @@ class Database:
                 self._conn.execute("ALTER TABLE chunks ADD COLUMN page INTEGER")
                 self._conn.execute("PRAGMA user_version = 2")
                 self._conn.commit()
+                version = 2
+        if version < 3:
+            with self._lock:
+                self._conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+                self._conn.execute(
+                    "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"
+                )
+                self._conn.execute("ALTER TABLE tokens ADD COLUMN scopes_json TEXT")
+                self._conn.execute(
+                    """CREATE TABLE IF NOT EXISTS sessions (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+                        is_admin INTEGER NOT NULL DEFAULT 0,
+                        csrf_token TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL
+                    )"""
+                )
+                self._conn.execute("PRAGMA user_version = 3")
+                self._conn.commit()
 
     def close(self) -> None:
         with self._lock:
@@ -182,27 +205,43 @@ class Database:
 
     # -- users / tokens -------------------------------------------------
 
-    def create_user(self, username: str) -> User:
+    def create_user(self, username: str, password_hash: str | None = None) -> User:
         user_id = str(uuid4())
         with self._lock:
             self._conn.execute(
-                "INSERT INTO users (id, username, created_at) VALUES (?, ?, ?)",
-                (user_id, username, _now()),
+                "INSERT INTO users (id, username, created_at, password_hash, status)"
+                " VALUES (?, ?, ?, ?, 'active')",
+                (user_id, username, _now(), password_hash),
             )
             self._conn.commit()
-        return User(id=user_id, username=username, created_at=_now())
+        return User(id=user_id, username=username, created_at=_now(), password_hash=password_hash)
 
     def get_user(self, user_id: str) -> User | None:
         row = self._conn.execute(
-            "SELECT id, username, created_at FROM users WHERE id = ?", (user_id,)
+            "SELECT id, username, created_at, password_hash, status FROM users WHERE id = ?",
+            (user_id,),
         ).fetchone()
         return User(**dict(row)) if row else None
 
     def get_user_by_username(self, username: str) -> User | None:
         row = self._conn.execute(
-            "SELECT id, username, created_at FROM users WHERE username = ?", (username,)
+            "SELECT id, username, created_at, password_hash, status FROM users WHERE username = ?",
+            (username,),
         ).fetchone()
         return User(**dict(row)) if row else None
+
+    def set_user_status(self, user_id: str, status: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE users SET status = ? WHERE id = ?", (status, user_id))
+            self._conn.commit()
+
+    def set_password_hash(self, user_id: str, password_hash: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (password_hash, user_id),
+            )
+            self._conn.commit()
 
     def delete_user(self, user_id: str) -> None:
         """Delete the user row; tokens/ownership/grants cascade."""
@@ -219,7 +258,7 @@ class Database:
 
     def list_users(self) -> list[User]:
         rows = self._conn.execute(
-            "SELECT id, username, created_at FROM users ORDER BY username"
+            "SELECT id, username, created_at, password_hash, status FROM users ORDER BY username"
         ).fetchall()
         return [User(**dict(r)) for r in rows]
 
@@ -230,31 +269,55 @@ class Database:
         token: str,
         label: str | None = None,
         expires_days: int | None = None,
+        scopes: list[str] | None = None,
     ) -> TokenRecord:
         expires_at = None
         if expires_days is not None:
             expires_at = (datetime.now(UTC) + timedelta(days=expires_days)).isoformat()
         with self._lock:
             cur = self._conn.execute(
-                "INSERT INTO tokens (user_id, token_hash, label, created_at, expires_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (user_id, hash_token(token), label, _now(), expires_at),
+                "INSERT INTO tokens (user_id, token_hash, label, "
+                "created_at, expires_at, scopes_json)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    user_id,
+                    hash_token(token),
+                    label,
+                    _now(),
+                    expires_at,
+                    json.dumps(scopes) if scopes is not None else None,
+                ),
             )
             self._conn.commit()
         return TokenRecord(
-            id=int(cur.lastrowid or 0), user_id=user_id, label=label,
-            created_at=_now(), expires_at=expires_at, revoked_at=None,
+            id=int(cur.lastrowid or 0),
+            user_id=user_id,
+            label=label,
+            created_at=_now(),
+            expires_at=expires_at,
+            revoked_at=None,
+            scopes=scopes,
         )
 
     def verify_token(self, token: str) -> User | None:
         row = self._conn.execute(
-            """SELECT u.id, u.username, u.created_at
+            """SELECT u.id, u.username, u.created_at, u.password_hash, u.status
                FROM tokens t JOIN users u ON u.id = t.user_id
-               WHERE t.token_hash = ? AND t.revoked_at IS NULL
+               WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.status = 'active'
                  AND (t.expires_at IS NULL OR t.expires_at > ?)""",
             (hash_token(token), _now()),
         ).fetchone()
         return User(**dict(row)) if row else None
+
+    def scopes_for_token(self, token: str) -> list[str] | None:
+        """Scopes for a token; None means legacy token (all scopes)."""
+        row = self._conn.execute(
+            "SELECT scopes_json FROM tokens WHERE token_hash = ? AND revoked_at IS NULL",
+            (hash_token(token),),
+        ).fetchone()
+        if row is None or row["scopes_json"] is None:
+            return None
+        return json.loads(row["scopes_json"])
 
     def revoke_token(self, token_id: int) -> bool:
         with self._lock:
@@ -266,13 +329,54 @@ class Database:
         return cur.rowcount == 1
 
     def list_tokens(self, user_id: str | None = None) -> list[TokenRecord]:
-        query = ("SELECT id, user_id, label, created_at, expires_at, revoked_at"
-                 " FROM tokens WHERE user_id = ? ORDER BY id")
+        query = (
+            "SELECT id, user_id, label, created_at, expires_at, revoked_at, scopes_json"
+            " FROM tokens WHERE user_id = ? ORDER BY id"
+        )
         params: tuple[Any, ...] = (user_id,) if user_id else ()
         if not user_id:
             query = query.replace("WHERE user_id = ?", "")
         rows = self._conn.execute(query, params).fetchall()
-        return [TokenRecord(**dict(r)) for r in rows]
+        records = []
+        for r in rows:
+            data = dict(r)
+            data["scopes"] = (
+                json.loads(data.pop("scopes_json")) if data.get("scopes_json") else None
+            )
+            records.append(TokenRecord(**data))
+        return records
+
+    # -- web sessions ---------------------------------------------------
+
+    def create_session(
+        self, *, user_id: str | None, is_admin: bool, ttl_hours: int = 8
+    ) -> tuple[str, str]:
+        session_id = str(uuid4())
+        csrf = str(uuid4())
+        expires = (datetime.now(UTC) + timedelta(hours=ttl_hours)).isoformat()
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO sessions (id, user_id, is_admin, csrf_token, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (session_id, user_id, 1 if is_admin else 0, csrf, _now(), expires),
+            )
+            self._conn.commit()
+        return session_id, csrf
+
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM sessions WHERE id = ? AND expires_at > ?", (session_id, _now())
+        ).fetchone()
+        if row is None:
+            return None
+        data = dict(row)
+        data["is_admin"] = bool(data["is_admin"])
+        return data
+
+    def delete_session(self, session_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            self._conn.commit()
 
     # -- documents -----------------------------------------------------
 
@@ -286,9 +390,17 @@ class Database:
         return self._to_document(row) if row else None
 
     def insert_document_pending(
-        self, *, doc_id: str, content_hash: str, embedding_model: str,
-        embedding_dim: int, space: str, title: str | None, source: str | None,
-        tags: list[str], text: str,
+        self,
+        *,
+        doc_id: str,
+        content_hash: str,
+        embedding_model: str,
+        embedding_dim: int,
+        space: str,
+        title: str | None,
+        source: str | None,
+        tags: list[str],
+        text: str,
     ) -> None:
         with self._lock:
             self._conn.execute(
@@ -296,8 +408,19 @@ class Database:
                    (doc_id, content_hash, embedding_model, embedding_dim, space,
                     title, source, tags_json, text, status, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
-                (doc_id, content_hash, embedding_model, embedding_dim, space,
-                 title, source, json.dumps(tags), text, _now(), _now()),
+                (
+                    doc_id,
+                    content_hash,
+                    embedding_model,
+                    embedding_dim,
+                    space,
+                    title,
+                    source,
+                    json.dumps(tags),
+                    text,
+                    _now(),
+                    _now(),
+                ),
             )
             self._conn.commit()
 
@@ -309,8 +432,11 @@ class Database:
                 " VALUES (?, ?, ?, ?, ?)",
                 [
                     (
-                        c.doc_id, c.chunk_index, c.text,
-                        json.dumps(list(c.heading_path)), c.page,
+                        c.doc_id,
+                        c.chunk_index,
+                        c.text,
+                        json.dumps(list(c.heading_path)),
+                        c.page,
                     )
                     for c in chunks
                 ],
@@ -326,9 +452,7 @@ class Database:
             self._conn.commit()
 
     def get_document(self, doc_id: str) -> Document | None:
-        row = self._conn.execute(
-            "SELECT * FROM documents WHERE doc_id = ?", (doc_id,)
-        ).fetchone()
+        row = self._conn.execute("SELECT * FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
         return self._to_document(row) if row else None
 
     def get_chunks(self, doc_id: str) -> list[ChunkRow]:
@@ -338,8 +462,13 @@ class Database:
             (doc_id,),
         ).fetchall()
         return [
-            ChunkRow(doc_id=r["doc_id"], chunk_index=r["chunk_index"], text=r["text"],
-                     heading_path=tuple(json.loads(r["heading_path_json"])), page=r["page"])
+            ChunkRow(
+                doc_id=r["doc_id"],
+                chunk_index=r["chunk_index"],
+                text=r["text"],
+                heading_path=tuple(json.loads(r["heading_path_json"])),
+                page=r["page"],
+            )
             for r in rows
         ]
 
@@ -367,10 +496,13 @@ class Database:
         return [r["user_id"] for r in rows]
 
     def is_owner(self, doc_id: str, user_id: str) -> bool:
-        return self._conn.execute(
-            "SELECT 1 FROM document_owners WHERE doc_id = ? AND user_id = ?",
-            (doc_id, user_id),
-        ).fetchone() is not None
+        return (
+            self._conn.execute(
+                "SELECT 1 FROM document_owners WHERE doc_id = ? AND user_id = ?",
+                (doc_id, user_id),
+            ).fetchone()
+            is not None
+        )
 
     def pending_documents(self) -> list[Document]:
         rows = self._conn.execute(
@@ -412,11 +544,18 @@ class Database:
     def _to_document(row: sqlite3.Row) -> Document:
         data = dict(row)
         return Document(
-            doc_id=data["doc_id"], content_hash=data["content_hash"],
-            embedding_model=data["embedding_model"], embedding_dim=data["embedding_dim"],
-            space=data["space"], title=data["title"], source=data["source"],
-            tags=json.loads(data["tags_json"]), text=data["text"],
-            status=data["status"], created_at=data["created_at"], updated_at=data["updated_at"],
+            doc_id=data["doc_id"],
+            content_hash=data["content_hash"],
+            embedding_model=data["embedding_model"],
+            embedding_dim=data["embedding_dim"],
+            space=data["space"],
+            title=data["title"],
+            source=data["source"],
+            tags=json.loads(data["tags_json"]),
+            text=data["text"],
+            status=data["status"],
+            created_at=data["created_at"],
+            updated_at=data["updated_at"],
         )
 
     # -- sharing -------------------------------------------------------
@@ -429,13 +568,17 @@ class Database:
                 (doc_id, owner_id, grantee_id, _now()),
             )
             self._conn.commit()
-        return ShareGrant(id=int(cur.lastrowid or 0), doc_id=doc_id, owner_id=owner_id,
-                          grantee_id=grantee_id, status="pending", created_at=_now())
+        return ShareGrant(
+            id=int(cur.lastrowid or 0),
+            doc_id=doc_id,
+            owner_id=owner_id,
+            grantee_id=grantee_id,
+            status="pending",
+            created_at=_now(),
+        )
 
     def get_grant(self, grant_id: int) -> ShareGrant | None:
-        row = self._conn.execute(
-            "SELECT * FROM share_grants WHERE id = ?", (grant_id,)
-        ).fetchone()
+        row = self._conn.execute("SELECT * FROM share_grants WHERE id = ?", (grant_id,)).fetchone()
         return ShareGrant(**dict(row)) if row else None
 
     def active_grant(self, doc_id: str, grantee_id: str) -> ShareGrant | None:
@@ -465,8 +608,7 @@ class Database:
 
     def accepted_grantees(self, doc_id: str) -> list[str]:
         rows = self._conn.execute(
-            "SELECT DISTINCT grantee_id FROM share_grants"
-            " WHERE doc_id = ? AND status = 'accepted'",
+            "SELECT DISTINCT grantee_id FROM share_grants WHERE doc_id = ? AND status = 'accepted'",
             (doc_id,),
         ).fetchall()
         return [r["grantee_id"] for r in rows]
@@ -485,8 +627,7 @@ class Database:
     def audit(self, *, user_id: str | None, tool: str, details: dict[str, Any]) -> None:
         with self._lock:
             self._conn.execute(
-                "INSERT INTO audit (user_id, tool, created_at, details_json)"
-                " VALUES (?, ?, ?, ?)",
+                "INSERT INTO audit (user_id, tool, created_at, details_json) VALUES (?, ?, ?, ?)",
                 (user_id, tool, _now(), json.dumps(details)),
             )
             self._conn.commit()

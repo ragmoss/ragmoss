@@ -50,10 +50,22 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
 def _settings_from_args(args: argparse.Namespace) -> Settings:
     overrides: dict[str, Any] = {}
     for name in (
-        "host", "port", "qdrant_url", "embedding_url", "embedding_model",
-        "embedding_provider", "collection", "db_path", "log_level",
-        "tls_cert", "tls_key", "chunk_chars", "overlap_chars",
-        "max_doc_chars", "max_doc_bytes", "prefetch_limit",
+        "host",
+        "port",
+        "qdrant_url",
+        "embedding_url",
+        "embedding_model",
+        "embedding_provider",
+        "collection",
+        "db_path",
+        "log_level",
+        "tls_cert",
+        "tls_key",
+        "chunk_chars",
+        "overlap_chars",
+        "max_doc_chars",
+        "max_doc_bytes",
+        "prefetch_limit",
     ):
         value = getattr(args, name, None)
         if value is not None:
@@ -92,7 +104,9 @@ async def _serve(args: argparse.Namespace) -> int:
             logger.info("Re-indexed %s pending document(s)", recovered)
         app = create_app(settings, db, qdrant, embedding)
         run_kwargs: dict[str, Any] = {
-            "transport": "http", "host": settings.host, "port": settings.port
+            "transport": "http",
+            "host": settings.host,
+            "port": settings.port,
         }
         if settings.tls_cert and settings.tls_key:
             run_kwargs["uvicorn_config"] = {
@@ -109,8 +123,23 @@ def _cmd_users(args: argparse.Namespace) -> int:
     db = _open_db(build_settings())
     try:
         if args.action == "create":
-            user = db.create_user(args.username)
+            from ragmoss.passwords import hash_password
+
+            password_hash = getattr(args, "password_hash", None)
+            if password_hash and getattr(args, "password", None):
+                print("Pass either --password-hash or --password, not both", file=sys.stderr)
+                return 1
+            if getattr(args, "password", None):
+                password_hash = hash_password(args.password)
+            user = db.create_user(args.username, password_hash=password_hash)
             print(f"Created user {user.username} (id={user.id})")
+        elif args.action in {"disable", "enable"}:
+            target = db.get_user_by_username(args.username)
+            if target is None:
+                print(f"User {args.username} not found", file=sys.stderr)
+                return 1
+            db.set_user_status(target.id, "disabled" if args.action == "disable" else "active")
+            print(f"User {args.username} is now {args.action}d")
         elif args.action == "delete":
             target = db.get_user_by_username(args.username)
             if target is None:
@@ -145,8 +174,18 @@ def _cmd_tokens(args: argparse.Namespace) -> int:
                 print(f"User {args.username} not found", file=sys.stderr)
                 return 1
             token = RagService.generate_token()
-            db.create_token(user_id=user.id, token=token, label=args.label,
-                            expires_days=args.expires_days)
+            scopes = (
+                [s.strip() for s in args.scopes.split(",") if s.strip()]
+                if getattr(args, "scopes", None)
+                else None
+            )
+            db.create_token(
+                user_id=user.id,
+                token=token,
+                label=args.label,
+                expires_days=args.expires_days,
+                scopes=scopes,
+            )
             print(f"Token for {args.username} (shown once):")
             print(token)
         elif args.action == "revoke":
@@ -156,9 +195,11 @@ def _cmd_tokens(args: argparse.Namespace) -> int:
             print(f"Revoked token {args.token_id}")
         else:
             for record in db.list_tokens():
-                print(f"{record.id}\t{record.user_id}\t{record.label or ''}"
-                      f"\tcreated={record.created_at}\texpires={record.expires_at}"
-                      f"\trevoked={record.revoked_at}")
+                print(
+                    f"{record.id}\t{record.user_id}\t{record.label or ''}"
+                    f"\tcreated={record.created_at}\texpires={record.expires_at}"
+                    f"\trevoked={record.revoked_at}"
+                )
         return 0
     finally:
         db.close()
@@ -174,16 +215,45 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
             return 1
         tags = [t.strip() for t in args.tags.split(",") if t.strip()] if args.tags else None
         result = asyncio.run(
-            RagService(settings, db, QdrantStore(settings), build_embedding_client(settings))
-            .ingest_file(
-                user=user, path=Path(args.path), space=args.space,
-                title=args.title, source=args.source, tags=tags,
+            RagService(
+                settings, db, QdrantStore(settings), build_embedding_client(settings)
+            ).ingest_file(
+                user=user,
+                path=Path(args.path),
+                space=args.space,
+                title=args.title,
+                source=args.source,
+                tags=tags,
             )
         )
         print(
             f"Ingested {args.path}: doc_id={result.doc_id} "
             f"chunks={result.chunks} dedup={result.deduplicated}"
         )
+        return 0
+    finally:
+        db.close()
+
+
+def _cmd_login(args: argparse.Namespace) -> int:
+    from ragmoss.passwords import verify_password
+
+    db = _open_db(build_settings())
+    try:
+        user = db.get_user_by_username(args.username)
+        if (
+            user is None
+            or user.status != "active"
+            or not user.password_hash
+            or not verify_password(args.password, user.password_hash)
+        ):
+            print("Invalid credentials", file=sys.stderr)
+            return 1
+        scopes = [s.strip() for s in args.scopes.split(",") if s.strip()] if args.scopes else None
+        token = RagService.generate_token()
+        db.create_token(user_id=user.id, token=token, label=args.label, scopes=scopes)
+        print(f"Token for {args.username} (shown once):")
+        print(token)
         return 0
     finally:
         db.close()
@@ -211,14 +281,23 @@ def build_parser() -> argparse.ArgumentParser:
     user_sub = users.add_subparsers(dest="action", required=True)
     create = user_sub.add_parser("create")
     create.add_argument("username")
+    create.add_argument("--password-hash", default=None, help="Argon2 hash, set once at creation")
+    create.add_argument("--password", default=None, help="Bootstrap only: hashed immediately")
     create.set_defaults(func=_cmd_users)
     delete = user_sub.add_parser("delete")
     delete.add_argument("username")
     delete.add_argument(
-        "--delete-documents", action="store_true",
+        "--delete-documents",
+        action="store_true",
         help="Also delete sole-owner documents from Qdrant and SQLite",
     )
     delete.set_defaults(func=_cmd_users)
+    disable = user_sub.add_parser("disable")
+    disable.add_argument("username")
+    disable.set_defaults(func=_cmd_users)
+    enable = user_sub.add_parser("enable")
+    enable.add_argument("username")
+    enable.set_defaults(func=_cmd_users)
     listing = user_sub.add_parser("list")
     listing.set_defaults(func=_cmd_users)
 
@@ -228,6 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     issue.add_argument("username")
     issue.add_argument("--label", default=None)
     issue.add_argument("--expires-days", type=int, default=None)
+    issue.add_argument("--scopes", default=None, help="Comma-separated scopes, e.g. read,write")
     issue.set_defaults(func=_cmd_tokens)
     revoke = token_sub.add_parser("revoke")
     revoke.add_argument("token_id", type=int)
@@ -245,6 +325,13 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--source", default=None)
     ingest.add_argument("--tags", default=None, help="Comma-separated tags")
     ingest.set_defaults(func=_cmd_ingest)
+
+    login = sub.add_parser("login", help="Log in by password and print a token once")
+    login.add_argument("username")
+    login.add_argument("password")
+    login.add_argument("--label", default=None)
+    login.add_argument("--scopes", default=None, help="Comma-separated scopes")
+    login.set_defaults(func=_cmd_login)
 
     qdrant = sub.add_parser("qdrant")
     qdrant_sub = qdrant.add_subparsers(dest="action", required=True)
