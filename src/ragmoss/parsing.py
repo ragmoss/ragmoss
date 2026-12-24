@@ -9,7 +9,7 @@ PDF is never parsed through pandoc: it is an output format there.
 from __future__ import annotations
 
 import shutil
-import subprocess
+import subprocess  # nosec B404
 from pathlib import Path
 
 from .errors import RagError, ValidationError
@@ -42,7 +42,8 @@ def _parse_pandoc(path: Path) -> list[tuple[int | None, str]]:
     if shutil.which("pandoc") is None:
         raise RagError("pandoc is required to ingest this file type but was not found")
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 B607
+            
             ["pandoc", str(path), "-t", "plain"],
             capture_output=True,
             text=True,
