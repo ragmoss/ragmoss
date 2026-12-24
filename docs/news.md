@@ -6,7 +6,7 @@ highlights that do not fit a changelog entry.
 
 ## Unreleased — GHCR image publishing
 
-Images are published to GHCR (`ghcr.io/catfield123/ragmoss`) on every release.
+Images are published to GHCR (`ghcr.io/ragmoss/ragmoss`) on every release.
 
 ## 2026-12-24 — First release
 
