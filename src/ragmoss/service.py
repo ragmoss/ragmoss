@@ -421,20 +421,18 @@ class RagService:
         deleted_docs: list[str] = []
         kept_docs: list[str] = []
         for doc_id in self.db.owned_document_ids(user_id):
-            owners = self.db.owners_of(doc_id)
             grantees = self.db.accepted_grantees(doc_id)
-            if len(owners) == 1 and delete_documents:
-                self.qdrant.delete_by_doc(doc_id)
-                self.file_storage.delete_doc(doc_id)
-                self.db.cancel_grants_for_document(doc_id)
-                self.db.delete_document_row(doc_id)
-                deleted_docs.append(doc_id)
-                continue
             if grantees:
                 for grantee_id in grantees:
                     self.db.add_owner(doc_id, grantee_id)
                 self.db.cancel_grants_for_document(doc_id)
             self.db.remove_owner(doc_id, user_id)
+            if not self.db.owners_of(doc_id) and delete_documents:
+                self.qdrant.delete_by_doc(doc_id)
+                self.file_storage.delete_doc(doc_id)
+                self.db.delete_document_row(doc_id)
+                deleted_docs.append(doc_id)
+                continue
             if self.db.owners_of(doc_id):
                 self.qdrant.set_owners(doc_id, self.db.owners_of(doc_id))
             kept_docs.append(doc_id)
