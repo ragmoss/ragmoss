@@ -23,20 +23,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
-        name: Build and push to actor namespace
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ghcr.io/${{ github.actor }}/ragmoss:${{ github.ref_name }}
-            ghcr.io/${{ github.actor }}/ragmoss:latest
-      # The org-owned package must be created/approved once in the UI
-      # (https://github.com/orgs/ragmoss/packages) before GITHUB_TOKEN
-      # can push to it; until then this step is best-effort.
-      - uses: docker/build-push-action@v7
-        name: Build and push to org namespace
-        continue-on-error: true
         with:
           context: .
           platforms: linux/amd64,linux/arm64
