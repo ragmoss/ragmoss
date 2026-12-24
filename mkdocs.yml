@@ -9,6 +9,10 @@ theme:
     - navigation.expand
     - navigation.instant
     - content.code.copy
+extra:
+  version:
+    provider: mike
+    default: latest
 markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
