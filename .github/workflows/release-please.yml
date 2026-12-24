@@ -14,17 +14,33 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      - uses: actions/checkout@v4
       - uses: googleapis/release-please-action@v4
         id: release
         with:
           release-type: python
           package-name: ragmoss
-      - name: Enable auto-merge of the release PR
+      - name: Auto-merge release PRs
         if: steps.release.outputs.prs_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PRS: ${{ steps.release.outputs.prs }}
         run: |
-          gh pr merge --auto --squash "${{ steps.release.outputs.prs_created }}"
+          for pr in $(echo "$PRS" | jq -r '.[]'); do
+            gh pr merge --auto --squash "$pr"
+          done
+      - name: Set up QEMU
+        if: steps.release.outputs.release_created == 'true'
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        if: steps.release.outputs.release_created == 'true'
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to Docker Hub
+        if: steps.release.outputs.release_created == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build and publish Docker image
         if: steps.release.outputs.release_created == 'true'
         uses: docker/build-push-action@v6
@@ -33,5 +49,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ragmoss:${{ steps.release.outputs.tag_name }}
-            ragmoss:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/ragmoss:${{ steps.release.outputs.tag_name }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/ragmoss:latest
