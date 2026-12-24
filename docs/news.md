@@ -7,7 +7,7 @@ highlights that do not fit a changelog entry.
 ## 2026-12-24 — First release
 
 `ragmoss 0.1.0`: MCP server, Qdrant + SQLite, spaces, sharing
-with confirmation, per-user tokens, and a Docker Hub image.
+with confirmation, per-user tokens, and a GHCR image.
 
 ## Template for future entries
 
