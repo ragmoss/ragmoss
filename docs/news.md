@@ -4,9 +4,12 @@ Reverse-chronological project news. Releases are generated from
 Conventional Commits; this page is for announcements, papers, and
 highlights that do not fit a changelog entry.
 
-## Unreleased — GHCR image publishing
+## 2026-12-24 — File uploads via MCP
 
-Images are published to GHCR (`ghcr.io/ragmoss/ragmoss`) on every release.
+`ragmoss 0.2.0`: files (PDF, txt, md, docx, odt, html, epub) can be
+uploaded directly through the `rag_upload_file` MCP tool — no CLI
+needed. Images are published to GHCR (`ghcr.io/ragmoss/ragmoss`) on
+every release.
 
 ## 2026-12-24 — First release
 
