@@ -22,8 +22,8 @@ from .service import RagService
 
 _CSS = """
 <style>
-:root{--bg:#faf6ef;--card:#fffdf8;--line:#e8e0d0;--text:#2e2a24;--muted:#8a8175;--accent:#2f6f5e;--danger:#b3402e}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+:root{--bg:#eef3e6;--card:#ffffff;--line:#dfe8d3;--text:#233026;--muted:#6f7d6a;--accent:#2f6f5e;--accent2:#5b8c6a;--danger:#b3402e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#f3f7ec,#e4ecda);color:var(--text);min-height:100vh}
 .wrap{max-width:820px;margin:0 auto;padding:32px 20px 60px}
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;animation:fade .4s ease}
 .brand svg{width:40px;height:40px}.brand h1{font-size:22px;margin:0}
@@ -49,6 +49,8 @@ dialog{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:scale(.96
 .tokenbox{display:flex;gap:8px;align-items:center;margin:10px 0}
 .tokenbox input{margin:0;flex:1;font-family:ui-monospace,monospace}
 .field-label{display:block;margin:14px 0 4px;font-size:14px;color:var(--muted)}
+#toast{position:fixed;left:50%;top:24px;transform:translate(-50%,-8px);background:var(--accent);color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
+#toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 """
 
@@ -80,6 +82,7 @@ _USER_HTML = """
 <dialog id="tokenDialog"><h2>New token</h2>
 <p class="muted">Shown once. Copy it now — it cannot be viewed again.</p>
 <div class="tokenbox"><input id="tokenValue" readonly><button type="button" id="eyeBtn">Show</button><button type="button" id="copyBtn">Copy</button></div>
+<div id="toast" role="status">Copied!</div>
 <button onclick="closeDialog('tokenDialog')">Done</button></dialog>
 <dialog id="pwDialog"><h2>Change password</h2>
 <form id="pwForm"><label>Old password <input name="old" type="password"></label>
@@ -125,7 +128,9 @@ document.getElementById('issueForm').addEventListener('submit', async e => { e.p
 document.getElementById('eyeBtn').addEventListener('click', () => {
   const el = document.getElementById('tokenValue'); el.type = el.type === 'password' ? 'text' : 'password';
   document.getElementById('eyeBtn').textContent = el.type === 'password' ? 'Show' : 'Hide'; });
-document.getElementById('copyBtn').addEventListener('click', async () => { await navigator.clipboard.writeText(currentToken); });
+document.getElementById('copyBtn').addEventListener('click', async () => { await navigator.clipboard.writeText(currentToken);
+  const toast = document.getElementById('toast'); toast.textContent = 'Copied!'; toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 1000); });
 document.getElementById('pwForm').addEventListener('submit', async e => { e.preventDefault(); const f = new FormData(e.target);
   if (f.get('new') !== f.get('confirm')) { alert('New passwords do not match'); return; }
   await api('/ui/api/password', {method:'POST', headers:{'X-CSRF-Token': csrf}, body: JSON.stringify({old_password: f.get('old'), new_password: f.get('new')})});
@@ -288,6 +293,7 @@ def register_web_routes(
                     "created_at": t.created_at,
                     "expires_at": t.expires_at,
                     "revoked_at": t.revoked_at,
+                    "prefix": t.prefix,
                 }
                 for t in db.list_tokens(session["user_id"])
             ]
