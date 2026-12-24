@@ -107,7 +107,7 @@ def _open_db(settings: Settings) -> Database:
     return Database(settings.db_path)
 
 
-async def _serve(args: argparse.Namespace) -> int:
+def _serve(args: argparse.Namespace) -> int:
     """Serve."""
     settings = _settings_from_args(args)
     settings.require_serving()
@@ -116,7 +116,7 @@ async def _serve(args: argparse.Namespace) -> int:
     try:
         embedding = build_embedding_client(settings)
         try:
-            dim = await embedding.probe()
+            dim = asyncio.run(embedding.probe())
         except Exception as exc:  # noqa: BLE001 - clear startup failure
             print(f"Embedding probe failed: {exc}", file=sys.stderr)
             return 1
@@ -130,7 +130,7 @@ async def _serve(args: argparse.Namespace) -> int:
         qdrant = QdrantStore(settings)
         qdrant.ensure_collection(dim)
         service = RagService(settings, db, qdrant, embedding)
-        recovered = await service.reconcile_pending()
+        recovered = asyncio.run(service.reconcile_pending())
         if recovered:
             logger.info("Re-indexed %s pending document(s)", recovered)
         app = create_app(settings, db, qdrant, embedding)
@@ -312,7 +312,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = sub.add_parser("serve", help="Start the MCP server (default)")
     _add_serve_args(serve)
-    serve.set_defaults(func=lambda args: asyncio.run(_serve(args)))
+    serve.set_defaults(func=_serve)
 
     users = sub.add_parser("users")
     user_sub = users.add_subparsers(dest="action", required=True)
@@ -390,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         _add_serve_args(serve_parser)
         known, _unknown = serve_parser.parse_known_args(argv or [])
         try:
-            return asyncio.run(_serve(known))
+            return _serve(known)
         except RagError as exc:
             print(str(exc), file=sys.stderr)
             return 1
