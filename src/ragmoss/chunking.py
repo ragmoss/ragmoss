@@ -17,12 +17,15 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+")
 
 @dataclass(frozen=True)
 class Chunk:
+    """Chunk."""
+
     text: str
     heading_path: tuple[str, ...] = field(default_factory=tuple)
     page: int | None = None
 
     @property
     def embed_text(self) -> str:
+        """Embed Text."""
         if self.heading_path:
             return f"# {' > '.join(self.heading_path)}\n{self.text}"
         return self.text
@@ -35,6 +38,7 @@ def _split_by_heading(text: str) -> list[tuple[tuple[str, ...], str]]:
     current_lines: list[str] = []
 
     def flush() -> None:
+        """Flush."""
         body = "\n".join(current_lines).strip()
         if body:
             sections.append((tuple(title for _, title in stack), body))
@@ -55,6 +59,7 @@ def _split_by_heading(text: str) -> list[tuple[tuple[str, ...], str]]:
 
 
 def _hard_split(text: str, max_chars: int, overlap: int) -> list[str]:
+    """Hard Split."""
     pieces: list[str] = []
     start = 0
     while start < len(text):
@@ -98,6 +103,7 @@ def _split_sentences(text: str, max_chars: int, overlap: int) -> list[str]:
 
 
 def _split_paragraphs(text: str, max_chars: int, overlap: int) -> list[str]:
+    """Split Paragraphs."""
     chunks: list[str] = []
     current = ""
     for paragraph in re.split(r"\n\s*\n", text):

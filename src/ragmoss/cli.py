@@ -25,6 +25,7 @@ logger = logging.getLogger("ragmoss")
 
 
 def _add_serve_args(parser: argparse.ArgumentParser) -> None:
+    """Add Serve Args."""
     parser.add_argument("--host", help="Bind address")
     parser.add_argument("--port", type=int, help="Port")
     parser.add_argument("--qdrant-url", dest="qdrant_url", help="Qdrant URL")
@@ -58,12 +59,15 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--session-ttl-minutes", dest="session_ttl_minutes", type=int, help="Web UI session TTL"
     )
     parser.add_argument(
-        "--admin-session-ttl-minutes", dest="admin_session_ttl_minutes",
-        type=int, help="Admin session TTL",
+        "--admin-session-ttl-minutes",
+        dest="admin_session_ttl_minutes",
+        type=int,
+        help="Admin session TTL",
     )
 
 
 def _settings_from_args(args: argparse.Namespace) -> Settings:
+    """Settings From Args."""
     overrides: dict[str, Any] = {}
     for name in (
         "host",
@@ -99,10 +103,12 @@ def _settings_from_args(args: argparse.Namespace) -> Settings:
 
 
 def _open_db(settings: Settings) -> Database:
+    """Open Db."""
     return Database(settings.db_path)
 
 
 async def _serve(args: argparse.Namespace) -> int:
+    """Serve."""
     settings = _settings_from_args(args)
     settings.require_serving()
     logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
@@ -145,6 +151,7 @@ async def _serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_users(args: argparse.Namespace) -> int:
+    """Cmd Users."""
     db = _open_db(build_settings())
     try:
         if args.action == "create":
@@ -191,6 +198,7 @@ def _cmd_users(args: argparse.Namespace) -> int:
 
 
 def _cmd_tokens(args: argparse.Namespace) -> int:
+    """Cmd Tokens."""
     db = _open_db(build_settings())
     try:
         if args.action == "issue":
@@ -231,6 +239,7 @@ def _cmd_tokens(args: argparse.Namespace) -> int:
 
 
 def _cmd_ingest(args: argparse.Namespace) -> int:
+    """Cmd Ingest."""
     settings = build_settings()
     db = _open_db(settings)
     try:
@@ -261,6 +270,7 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 
 
 def _cmd_login(args: argparse.Namespace) -> int:
+    """Cmd Login."""
     from ragmoss.passwords import verify_password
 
     db = _open_db(build_settings())
@@ -285,6 +295,7 @@ def _cmd_login(args: argparse.Namespace) -> int:
 
 
 def _cmd_qdrant_init(args: argparse.Namespace) -> int:
+    """Cmd Qdrant Init."""
     settings = build_settings()
     settings.require_serving()
     qdrant = QdrantStore(settings)
@@ -295,6 +306,7 @@ def _cmd_qdrant_init(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the CLI."""
     parser = argparse.ArgumentParser(prog="ragmoss", description="Self-hosted RAG MCP service")
     sub = parser.add_subparsers(dest="command")
 
@@ -369,6 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Entry point for the ``ragmoss`` command."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if not hasattr(args, "func"):

@@ -16,19 +16,27 @@ from .errors import EmbeddingError
 
 
 class EmbeddingClient(Protocol):
-    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+    """Embedding Client."""
 
-    async def probe(self) -> int: ...
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts into vectors."""
+
+    async def probe(self) -> int:
+        """Probe the service and return the vector dimension."""
 
 
 def _check_response(response: httpx.Response, what: str) -> httpx.Response:
+    """Check Response."""
     if response.status_code >= 400:
         raise EmbeddingError(f"{what} failed: HTTP {response.status_code}: {response.text[:200]}")
     return response
 
 
 class _BaseClient:
+    """Base Client."""
+
     def __init__(self, settings: Settings) -> None:
+        """Initialize the object."""
         if not settings.embedding_url:
             raise EmbeddingError("EMBEDDING_BASE_URL is not set")
         self._url = settings.embedding_url.rstrip("/")
@@ -39,20 +47,24 @@ class _BaseClient:
         )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts into vectors."""
         raise NotImplementedError
 
     def _client(self) -> httpx.AsyncClient:
+        """Client."""
         # TLS is enabled by using an https:// URL; custom CA bundles
         # are supported for Qdrant only in v1.
         return httpx.AsyncClient(timeout=self._timeout, verify=True)
 
     def _headers(self) -> dict[str, str]:
+        """Headers."""
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
 
     async def probe(self) -> int:
+        """Probe the service and return the vector dimension."""
         vectors = await self.embed(["probe"])
         if not vectors or not vectors[0]:
             raise EmbeddingError("embedding service returned an empty vector for the probe")
@@ -60,7 +72,10 @@ class _BaseClient:
 
 
 class OpenAIEmbeddingClient(_BaseClient):
+    """Open Aiembedding Client."""
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts into vectors."""
         if not texts:
             return []
         async with self._client() as client:
@@ -81,7 +96,10 @@ class OpenAIEmbeddingClient(_BaseClient):
 
 
 class TEIEmbeddingClient(_BaseClient):
+    """Teiembedding Client."""
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts into vectors."""
         if not texts:
             return []
         async with self._client() as client:
@@ -102,7 +120,10 @@ class TEIEmbeddingClient(_BaseClient):
 
 
 class OllamaEmbeddingClient(_BaseClient):
+    """Ollama Embedding Client."""
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts into vectors."""
         if not texts:
             return []
         async with self._client() as client:
@@ -121,6 +142,7 @@ class OllamaEmbeddingClient(_BaseClient):
 
 
 def build_embedding_client(settings: Settings) -> EmbeddingClient:
+    """Build Embedding Client."""
     if settings.embedding_provider == "openai":
         return OpenAIEmbeddingClient(settings)
     if settings.embedding_provider == "tei":

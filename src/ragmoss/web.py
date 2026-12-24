@@ -57,6 +57,7 @@ async function api(path, opts={}) {
 
 
 def _user_html() -> str:
+    """User Html."""
     checkboxes = "".join(
         f'<label><input type="checkbox" name="scopes" value="{s}"> {s}</label><br>'
         for s in ALL_SCOPES
@@ -96,6 +97,7 @@ document.getElementById('delForm').addEventListener('submit', async e => { e.pre
 
 
 def _admin_html() -> str:
+    """Admin Html."""
     return (
         _ADMIN_HTML
         + """
@@ -125,34 +127,44 @@ document.getElementById('createForm').addEventListener('submit', async e => { e.
 def register_web_routes(
     app: FastMCP, settings: Settings, db: Database, service: RagService
 ) -> None:
+    """Register user and admin web UIs on the MCP server."""
+
     def _json(body: Any, status: int = 200) -> JSONResponse:
+        """Json."""
         return JSONResponse(body, status_code=status)
 
     def _error(exc: Exception, status: int = 400) -> JSONResponse:
+        """Error."""
         return _json({"detail": str(exc)}, status=status)
 
     def _session(request: Any) -> dict[str, Any] | None:
+        """Session."""
         session_id = request.cookies.get("ragmoss_session")
         if not session_id:
             return None
         return db.get_session(session_id)
 
     def _require_csrf(request: Any, session: dict[str, Any]) -> bool:
+        """Require Csrf."""
         return request.headers.get("x-csrf-token") == session.get("csrf_token")
 
     def _set_cookie(response: Response, session_id: str) -> None:
+        """Set Cookie."""
         response.set_cookie("ragmoss_session", session_id, httponly=True, samesite="lax", path="/")
 
     @app.custom_route("/ui/", methods=["GET"])
     async def ui_home(_request: Any) -> HTMLResponse:
+        """Ui Home."""
         return HTMLResponse(_user_html())
 
     @app.custom_route("/admin/", methods=["GET"])
     async def admin_home(_request: Any) -> HTMLResponse:
+        """Admin Home."""
         return HTMLResponse(_admin_html())
 
     @app.custom_route("/ui/api/login", methods=["POST"])
     async def ui_login(request: Any) -> JSONResponse:
+        """Ui Login."""
         payload = await request.json()
         user = db.get_user_by_username(payload.get("username", ""))
         if (
@@ -171,6 +183,7 @@ def register_web_routes(
 
     @app.custom_route("/ui/api/tokens", methods=["GET"])
     async def ui_tokens_list(request: Any) -> JSONResponse:
+        """Ui Tokens List."""
         session = _session(request)
         if session is None or session.get("is_admin") or not session.get("user_id"):
             return _error(RagError("login required"), status=401)
@@ -190,6 +203,7 @@ def register_web_routes(
 
     @app.custom_route("/ui/api/tokens", methods=["POST"])
     async def ui_tokens_create(request: Any) -> JSONResponse:
+        """Ui Tokens Create."""
         session = _session(request)
         if (
             session is None
@@ -210,6 +224,7 @@ def register_web_routes(
 
     @app.custom_route("/ui/api/tokens/{token_id}", methods=["DELETE"])
     async def ui_tokens_revoke(request: Any) -> JSONResponse:
+        """Ui Tokens Revoke."""
         session = _session(request)
         if (
             session is None
@@ -227,6 +242,7 @@ def register_web_routes(
 
     @app.custom_route("/ui/api/password", methods=["POST"])
     async def ui_password(request: Any) -> JSONResponse:
+        """Ui Password."""
         session = _session(request)
         if (
             session is None
@@ -248,6 +264,7 @@ def register_web_routes(
 
     @app.custom_route("/ui/api/delete-account", methods=["POST"])
     async def ui_delete_account(request: Any) -> JSONResponse:
+        """Ui Delete Account."""
         session = _session(request)
         if (
             session is None
@@ -272,6 +289,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/login", methods=["POST"])
     async def admin_login(request: Any) -> JSONResponse:
+        """Admin Login."""
         payload = await request.json()
         if not settings.admin_token or not secrets.compare_digest(
             payload.get("token", ""), settings.admin_token.get_secret_value()
@@ -285,6 +303,7 @@ def register_web_routes(
         return response
 
     def _admin_session(request: Any) -> dict[str, Any] | None:
+        """Admin Session."""
         session = _session(request)
         if session is None or not session.get("is_admin"):
             return None
@@ -292,6 +311,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/users", methods=["GET"])
     async def admin_users_list(request: Any) -> JSONResponse:
+        """Admin Users List."""
         if _admin_session(request) is None:
             return _error(RagError("admin login required"), status=401)
         return _json(
@@ -300,6 +320,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/users", methods=["POST"])
     async def admin_users_create(request: Any) -> JSONResponse:
+        """Admin Users Create."""
         session = _admin_session(request)
         if session is None or not _require_csrf(request, session):
             return _error(RagError("admin login required"), status=401)
@@ -314,6 +335,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/users/{user_id}/disable", methods=["POST"])
     async def admin_disable(request: Any) -> JSONResponse:
+        """Admin Disable."""
         session = _admin_session(request)
         if session is None or not _require_csrf(request, session):
             return _error(RagError("admin login required"), status=401)
@@ -322,6 +344,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/users/{user_id}/enable", methods=["POST"])
     async def admin_enable(request: Any) -> JSONResponse:
+        """Admin Enable."""
         session = _admin_session(request)
         if session is None or not _require_csrf(request, session):
             return _error(RagError("admin login required"), status=401)
@@ -330,6 +353,7 @@ def register_web_routes(
 
     @app.custom_route("/admin/api/users/{user_id}", methods=["DELETE"])
     async def admin_delete(request: Any) -> JSONResponse:
+        """Admin Delete."""
         session = _admin_session(request)
         if session is None or not _require_csrf(request, session):
             return _error(RagError("admin login required"), status=401)

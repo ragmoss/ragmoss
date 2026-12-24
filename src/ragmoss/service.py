@@ -31,6 +31,8 @@ from .qdrant_store import QdrantStore, visibility_filter
 
 @dataclass(frozen=True)
 class StoreResult:
+    """Store Result."""
+
     doc_id: str
     deduplicated: bool = False
     chunks: int = 0
@@ -38,6 +40,8 @@ class StoreResult:
 
 @dataclass(frozen=True)
 class SearchHit:
+    """Search Hit."""
+
     score: float
     doc_id: str
     chunk_index: int
@@ -48,6 +52,8 @@ class SearchHit:
 
 
 class RagService:
+    """Rag Service."""
+
     def __init__(
         self,
         settings: Settings,
@@ -56,6 +62,7 @@ class RagService:
         embedding: EmbeddingClient,
         file_storage: FileStorage | None = None,
     ) -> None:
+        """Initialize the object."""
         self.settings = settings
         self.db = db
         self.qdrant = qdrant
@@ -65,23 +72,28 @@ class RagService:
     # -- helpers -------------------------------------------------------
 
     def _audit(self, user_id: str | None, tool: str, details: dict[str, Any]) -> None:
+        """Audit."""
         self.db.audit(user_id=user_id, tool=tool, details=details)
 
     def _is_visible(self, doc: Document, user_id: str) -> bool:
+        """Is Visible."""
         if self.db.is_owner(doc.doc_id, user_id):
             return True
         return self._has_accepted_grant(doc.doc_id, user_id)
 
     def _has_accepted_grant(self, doc_id: str, user_id: str) -> bool:
+        """Has Accepted Grant."""
         return user_id in self.db.accepted_grantees(doc_id)
 
     def _require_visible(self, doc_id: str, user_id: str) -> Document:
+        """Require Visible."""
         doc = self.db.get_document(doc_id)
         if doc is None or not self._is_visible(doc, user_id):
             raise NotFoundError(f"document {doc_id} not found")
         return doc
 
     def _require_owner(self, doc_id: str, user_id: str) -> Document:
+        """Require Owner."""
         doc = self.db.get_document(doc_id)
         if doc is None:
             raise NotFoundError(f"document {doc_id} not found")
@@ -101,6 +113,7 @@ class RagService:
         source: str | None = None,
         tags: list[str] | None = None,
     ) -> StoreResult:
+        """Store a document, chunking and embedding it."""
         if not space.strip():
             raise ValidationError("space must not be empty")
         if not text.strip():
@@ -164,6 +177,7 @@ class RagService:
         tags: list[str],
         shared_with: list[str],
     ) -> None:
+        """Embed And Index."""
         vectors = await self.embedding.embed([c.embed_text for c in chunks])
         if len(vectors) != len(chunks):
             raise ValueError("embedding service returned the wrong number of vectors")
@@ -300,6 +314,7 @@ class RagService:
         mode: str = "hybrid",
         visibility: str = "all",
     ) -> list[SearchHit]:
+        """Search stored knowledge with the given visibility mode."""
         if not query.strip():
             raise ValidationError("query must not be empty")
         if mode not in {"hybrid", "dense", "keyword"}:
@@ -350,11 +365,13 @@ class RagService:
     # -- listing / retrieval of whole documents -------------------------
 
     def list_spaces(self, *, user: User) -> list[str]:
+        """List Spaces."""
         spaces = {doc.space for doc in self.db.visible_documents(user.id)}
         self._audit(user.id, "rag_list_spaces", {})
         return sorted(spaces)
 
     def list_documents(self, *, user: User, space: str | None = None) -> list[dict[str, Any]]:
+        """List Documents."""
         docs = self.db.visible_documents(user.id, space)
         self._audit(user.id, "rag_list_documents", {"space": space, "count": len(docs)})
         return [
@@ -371,6 +388,7 @@ class RagService:
         ]
 
     def get_document(self, *, user: User, doc_id: str) -> dict[str, Any]:
+        """Get Document."""
         doc = self._require_visible(doc_id, user.id)
         chunks = self.db.get_chunks(doc_id)
         self._audit(user.id, "rag_get_document", {"doc_id": doc_id})
@@ -393,11 +411,13 @@ class RagService:
         }
 
     def stats(self, *, user: User) -> dict[str, dict[str, int]]:
+        """Stats."""
         result = self.db.stats_for(user.id)
         self._audit(user.id, "rag_stats", {})
         return result
 
     def delete(self, *, user: User, doc_id: str) -> None:
+        """Delete."""
         self._require_owner(doc_id, user.id)
         self.db.remove_owner(doc_id, user.id)
         self._audit(user.id, "rag_delete", {"doc_id": doc_id})
@@ -449,6 +469,7 @@ class RagService:
     # -- sharing -------------------------------------------------------
 
     def share(self, *, user: User, doc_id: str, target_username: str) -> dict[str, Any]:
+        """Share."""
         self._require_owner(doc_id, user.id)
         target = self.db.get_user_by_username(target_username)
         if target is None:
@@ -472,6 +493,7 @@ class RagService:
         }
 
     def list_share_requests(self, *, user: User) -> list[dict[str, Any]]:
+        """List Share Requests."""
         requests = []
         for grant in self.db.grants_for_grantee(user.id):
             doc = self.db.get_document(grant.doc_id)
@@ -489,6 +511,7 @@ class RagService:
         return requests
 
     def _expire_if_needed(self, grant_id: int) -> None:
+        """Expire If Needed."""
         grant = self.db.get_grant(grant_id)
         if grant and grant.status == "pending":
             created = datetime.fromisoformat(grant.created_at)
@@ -496,6 +519,7 @@ class RagService:
                 self.db.set_grant_status(grant_id, "declined")
 
     def accept_share(self, *, user: User, grant_id: int) -> None:
+        """Accept Share."""
         grant = self.db.get_grant(grant_id)
         if grant is None or grant.grantee_id != user.id:
             raise NotFoundError(f"share request {grant_id} not found")
@@ -508,6 +532,7 @@ class RagService:
         self._audit(user.id, "rag_accept_share", {"grant_id": grant_id, "doc_id": grant.doc_id})
 
     def decline_share(self, *, user: User, grant_id: int) -> None:
+        """Decline Share."""
         grant = self.db.get_grant(grant_id)
         if grant is None or grant.grantee_id != user.id:
             raise NotFoundError(f"share request {grant_id} not found")
@@ -517,6 +542,7 @@ class RagService:
         self._audit(user.id, "rag_decline_share", {"grant_id": grant_id, "doc_id": grant.doc_id})
 
     def revoke_share(self, *, user: User, doc_id: str, target_username: str) -> None:
+        """Revoke Share."""
         self._require_owner(doc_id, user.id)
         target = self.db.get_user_by_username(target_username)
         if target is None:
@@ -529,6 +555,7 @@ class RagService:
         self._audit(user.id, "rag_revoke_share", {"doc_id": doc_id, "grant_id": grant.id})
 
     def unshare(self, *, user: User, doc_id: str) -> None:
+        """Unshare."""
         grant = self.db.active_grant(doc_id, user.id)
         if grant is None or grant.status != "accepted":
             raise NotFoundError("no accepted share to leave")
@@ -540,4 +567,5 @@ class RagService:
 
     @staticmethod
     def generate_token() -> str:
+        """Generate a new user token (shown once, stored hashed)."""
         return "rag_" + secrets.token_urlsafe(32)

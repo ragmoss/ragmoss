@@ -18,4 +18,5 @@ def normalize_text(text: str) -> str:
 
 
 def content_hash(text: str) -> str:
+    """SHA-256 of the normalized text."""
     return hashlib.sha256(normalize_text(text).encode("utf-8")).hexdigest()

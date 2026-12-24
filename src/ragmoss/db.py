@@ -85,15 +85,19 @@ CREATE TABLE IF NOT EXISTS audit (
 
 
 def _now() -> str:
+    """Now."""
     return datetime.now(UTC).isoformat()
 
 
 def hash_token(token: str) -> str:
+    """SHA-256 hash of a token."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
 class User:
+    """User."""
+
     id: str
     username: str
     created_at: str
@@ -103,6 +107,8 @@ class User:
 
 @dataclass(frozen=True)
 class TokenRecord:
+    """Token Record."""
+
     id: int
     user_id: str
     label: str | None
@@ -114,6 +120,8 @@ class TokenRecord:
 
 @dataclass(frozen=True)
 class Document:
+    """Document."""
+
     doc_id: str
     content_hash: str
     embedding_model: str
@@ -130,6 +138,8 @@ class Document:
 
 @dataclass(frozen=True)
 class ChunkRow:
+    """Chunk Row."""
+
     doc_id: str
     chunk_index: int
     text: str
@@ -139,6 +149,8 @@ class ChunkRow:
 
 @dataclass(frozen=True)
 class ShareGrant:
+    """Share Grant."""
+
     id: int
     doc_id: str
     owner_id: str
@@ -149,7 +161,10 @@ class ShareGrant:
 
 
 class Database:
+    """Database."""
+
     def __init__(self, path: Path | str) -> None:
+        """Initialize the object."""
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
@@ -166,6 +181,7 @@ class Database:
         self._migrate()
 
     def _migrate(self) -> None:
+        """Migrate."""
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
         if version < 1:
             with self._lock:
@@ -200,12 +216,14 @@ class Database:
                 self._conn.commit()
 
     def close(self) -> None:
+        """Close."""
         with self._lock:
             self._conn.close()
 
     # -- users / tokens -------------------------------------------------
 
     def create_user(self, username: str, password_hash: str | None = None) -> User:
+        """Create User."""
         user_id = str(uuid4())
         with self._lock:
             self._conn.execute(
@@ -217,6 +235,7 @@ class Database:
         return User(id=user_id, username=username, created_at=_now(), password_hash=password_hash)
 
     def get_user(self, user_id: str) -> User | None:
+        """Get User."""
         row = self._conn.execute(
             "SELECT id, username, created_at, password_hash, status FROM users WHERE id = ?",
             (user_id,),
@@ -224,6 +243,7 @@ class Database:
         return User(**dict(row)) if row else None
 
     def get_user_by_username(self, username: str) -> User | None:
+        """Get User By Username."""
         row = self._conn.execute(
             "SELECT id, username, created_at, password_hash, status FROM users WHERE username = ?",
             (username,),
@@ -231,11 +251,13 @@ class Database:
         return User(**dict(row)) if row else None
 
     def set_user_status(self, user_id: str, status: str) -> None:
+        """Set User Status."""
         with self._lock:
             self._conn.execute("UPDATE users SET status = ? WHERE id = ?", (status, user_id))
             self._conn.commit()
 
     def set_password_hash(self, user_id: str, password_hash: str) -> None:
+        """Set Password Hash."""
         with self._lock:
             self._conn.execute(
                 "UPDATE users SET password_hash = ? WHERE id = ?",
@@ -250,6 +272,7 @@ class Database:
             self._conn.commit()
 
     def owned_document_ids(self, user_id: str) -> list[str]:
+        """Owned Document Ids."""
         rows = self._conn.execute(
             "SELECT doc_id FROM document_owners WHERE user_id = ? ORDER BY doc_id",
             (user_id,),
@@ -257,6 +280,7 @@ class Database:
         return [r["doc_id"] for r in rows]
 
     def list_users(self) -> list[User]:
+        """List Users."""
         rows = self._conn.execute(
             "SELECT id, username, created_at, password_hash, status FROM users ORDER BY username"
         ).fetchall()
@@ -271,6 +295,7 @@ class Database:
         expires_days: int | None = None,
         scopes: list[str] | None = None,
     ) -> TokenRecord:
+        """Create Token."""
         expires_at = None
         if expires_days is not None:
             expires_at = (datetime.now(UTC) + timedelta(days=expires_days)).isoformat()
@@ -300,6 +325,7 @@ class Database:
         )
 
     def verify_token(self, token: str) -> User | None:
+        """Verify a bearer token."""
         row = self._conn.execute(
             """SELECT u.id, u.username, u.created_at, u.password_hash, u.status
                FROM tokens t JOIN users u ON u.id = t.user_id
@@ -320,6 +346,7 @@ class Database:
         return json.loads(row["scopes_json"])
 
     def revoke_token(self, token_id: int) -> bool:
+        """Revoke Token."""
         with self._lock:
             cur = self._conn.execute(
                 "UPDATE tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
@@ -329,6 +356,7 @@ class Database:
         return cur.rowcount == 1
 
     def list_tokens(self, user_id: str | None = None) -> list[TokenRecord]:
+        """List Tokens."""
         query = (
             "SELECT id, user_id, label, created_at, expires_at, revoked_at, scopes_json"
             " FROM tokens WHERE user_id = ? ORDER BY id"
@@ -351,6 +379,7 @@ class Database:
     def create_session(
         self, *, user_id: str | None, is_admin: bool, ttl_minutes: int = 30
     ) -> tuple[str, str]:
+        """Create a web session and return its id and CSRF token."""
         session_id = str(uuid4())
         csrf = str(uuid4())
         expires = (datetime.now(UTC) + timedelta(minutes=ttl_minutes)).isoformat()
@@ -364,6 +393,7 @@ class Database:
         return session_id, csrf
 
     def get_session(self, session_id: str) -> dict[str, Any] | None:
+        """Get Session."""
         row = self._conn.execute(
             "SELECT * FROM sessions WHERE id = ? AND expires_at > ?", (session_id, _now())
         ).fetchone()
@@ -374,6 +404,7 @@ class Database:
         return data
 
     def delete_session(self, session_id: str) -> None:
+        """Delete Session."""
         with self._lock:
             self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
             self._conn.commit()
@@ -381,6 +412,7 @@ class Database:
     # -- documents -----------------------------------------------------
 
     def find_by_hash(self, *, content_hash: str, embedding_model: str) -> Document | None:
+        """Find By Hash."""
         row = self._conn.execute(
             """SELECT * FROM documents
                WHERE content_hash = ? AND embedding_model = ? AND status = 'indexed'
@@ -402,6 +434,7 @@ class Database:
         tags: list[str],
         text: str,
     ) -> None:
+        """Insert Document Pending."""
         with self._lock:
             self._conn.execute(
                 """INSERT INTO documents
@@ -425,6 +458,7 @@ class Database:
             self._conn.commit()
 
     def replace_chunks(self, doc_id: str, chunks: list[ChunkRow]) -> None:
+        """Replace Chunks."""
         with self._lock:
             self._conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
             self._conn.executemany(
@@ -444,6 +478,7 @@ class Database:
             self._conn.commit()
 
     def set_status(self, doc_id: str, status: str) -> None:
+        """Set Status."""
         with self._lock:
             self._conn.execute(
                 "UPDATE documents SET status = ?, updated_at = ? WHERE doc_id = ?",
@@ -452,10 +487,12 @@ class Database:
             self._conn.commit()
 
     def get_document(self, doc_id: str) -> Document | None:
+        """Get Document."""
         row = self._conn.execute("SELECT * FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
         return self._to_document(row) if row else None
 
     def get_chunks(self, doc_id: str) -> list[ChunkRow]:
+        """Get Chunks."""
         rows = self._conn.execute(
             "SELECT doc_id, chunk_index, text, heading_path_json, page FROM chunks"
             " WHERE doc_id = ? ORDER BY chunk_index",
@@ -473,6 +510,7 @@ class Database:
         ]
 
     def add_owner(self, doc_id: str, user_id: str) -> None:
+        """Add Owner."""
         with self._lock:
             self._conn.execute(
                 "INSERT OR IGNORE INTO document_owners (doc_id, user_id) VALUES (?, ?)",
@@ -481,6 +519,7 @@ class Database:
             self._conn.commit()
 
     def remove_owner(self, doc_id: str, user_id: str) -> None:
+        """Remove Owner."""
         with self._lock:
             self._conn.execute(
                 "DELETE FROM document_owners WHERE doc_id = ? AND user_id = ?",
@@ -489,6 +528,7 @@ class Database:
             self._conn.commit()
 
     def owners_of(self, doc_id: str) -> list[str]:
+        """Owners Of."""
         rows = self._conn.execute(
             "SELECT user_id FROM document_owners WHERE doc_id = ? ORDER BY user_id",
             (doc_id,),
@@ -496,6 +536,7 @@ class Database:
         return [r["user_id"] for r in rows]
 
     def is_owner(self, doc_id: str, user_id: str) -> bool:
+        """Is Owner."""
         return (
             self._conn.execute(
                 "SELECT 1 FROM document_owners WHERE doc_id = ? AND user_id = ?",
@@ -505,12 +546,14 @@ class Database:
         )
 
     def pending_documents(self) -> list[Document]:
+        """Pending Documents."""
         rows = self._conn.execute(
             "SELECT * FROM documents WHERE status = 'pending' ORDER BY created_at"
         ).fetchall()
         return [self._to_document(r) for r in rows]
 
     def visible_documents(self, user_id: str, space: str | None = None) -> list[Document]:
+        """Visible Documents."""
         params: list[Any] = []
         query = """SELECT d.* FROM documents d WHERE d.status = 'indexed' AND (
                     EXISTS (SELECT 1 FROM document_owners o
@@ -527,11 +570,13 @@ class Database:
         return [self._to_document(r) for r in rows]
 
     def delete_document_row(self, doc_id: str) -> None:
+        """Delete Document Row."""
         with self._lock:
             self._conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
             self._conn.commit()
 
     def stats_for(self, user_id: str) -> dict[str, dict[str, int]]:
+        """Stats For."""
         docs = self.visible_documents(user_id)
         stats: dict[str, dict[str, int]] = {}
         for doc in docs:
@@ -542,6 +587,7 @@ class Database:
 
     @staticmethod
     def _to_document(row: sqlite3.Row) -> Document:
+        """To Document."""
         data = dict(row)
         return Document(
             doc_id=data["doc_id"],
@@ -561,6 +607,7 @@ class Database:
     # -- sharing -------------------------------------------------------
 
     def create_grant(self, *, doc_id: str, owner_id: str, grantee_id: str) -> ShareGrant:
+        """Create Grant."""
         with self._lock:
             cur = self._conn.execute(
                 """INSERT INTO share_grants (doc_id, owner_id, grantee_id, status, created_at)
@@ -578,10 +625,12 @@ class Database:
         )
 
     def get_grant(self, grant_id: int) -> ShareGrant | None:
+        """Get Grant."""
         row = self._conn.execute("SELECT * FROM share_grants WHERE id = ?", (grant_id,)).fetchone()
         return ShareGrant(**dict(row)) if row else None
 
     def active_grant(self, doc_id: str, grantee_id: str) -> ShareGrant | None:
+        """Active Grant."""
         row = self._conn.execute(
             """SELECT * FROM share_grants WHERE doc_id = ? AND grantee_id = ?
                AND status IN ('pending', 'accepted')
@@ -591,6 +640,7 @@ class Database:
         return ShareGrant(**dict(row)) if row else None
 
     def set_grant_status(self, grant_id: int, status: str) -> None:
+        """Set Grant Status."""
         with self._lock:
             self._conn.execute(
                 "UPDATE share_grants SET status = ?, decided_at = ? WHERE id = ?",
@@ -599,6 +649,7 @@ class Database:
             self._conn.commit()
 
     def grants_for_grantee(self, user_id: str) -> list[ShareGrant]:
+        """Grants For Grantee."""
         rows = self._conn.execute(
             "SELECT * FROM share_grants WHERE grantee_id = ? AND status = 'pending'"
             " ORDER BY created_at DESC",
@@ -607,6 +658,7 @@ class Database:
         return [ShareGrant(**dict(r)) for r in rows]
 
     def accepted_grantees(self, doc_id: str) -> list[str]:
+        """Accepted Grantees."""
         rows = self._conn.execute(
             "SELECT DISTINCT grantee_id FROM share_grants WHERE doc_id = ? AND status = 'accepted'",
             (doc_id,),
@@ -614,6 +666,7 @@ class Database:
         return [r["grantee_id"] for r in rows]
 
     def cancel_grants_for_document(self, doc_id: str) -> None:
+        """Cancel Grants For Document."""
         with self._lock:
             self._conn.execute(
                 "UPDATE share_grants SET status = 'revoked', decided_at = ?"
@@ -625,6 +678,7 @@ class Database:
     # -- audit ---------------------------------------------------------
 
     def audit(self, *, user_id: str | None, tool: str, details: dict[str, Any]) -> None:
+        """Audit."""
         with self._lock:
             self._conn.execute(
                 "INSERT INTO audit (user_id, tool, created_at, details_json) VALUES (?, ?, ?, ?)",

@@ -13,7 +13,10 @@ from .errors import RagError
 
 
 class FileStorage:
+    """File Storage."""
+
     def __init__(self, settings: Settings) -> None:
+        """Initialize the object."""
         self._dir = settings.file_storage_dir
         self._fernet: Fernet | None = None
         if self._dir is not None:
@@ -26,13 +29,16 @@ class FileStorage:
 
     @property
     def enabled(self) -> bool:
+        """Enabled."""
         return self._dir is not None and self._fernet is not None
 
     def _path(self, doc_id: str, content_hash: str, suffix: str) -> Path:
+        """Path."""
         assert self._dir is not None
         return self._dir / doc_id / f"{content_hash}{suffix}"
 
     def save(self, *, doc_id: str, content_hash: str, data: bytes, suffix: str) -> None:
+        """Save."""
         if not self.enabled:
             return
         path = self._path(doc_id, content_hash, suffix)
@@ -41,6 +47,7 @@ class FileStorage:
         path.write_bytes(self._fernet.encrypt(data))
 
     def load(self, *, doc_id: str, content_hash: str, suffix: str) -> bytes | None:
+        """Load."""
         if not self.enabled:
             return None
         path = self._path(doc_id, content_hash, suffix)
@@ -53,6 +60,7 @@ class FileStorage:
             return None
 
     def delete(self, *, doc_id: str, content_hash: str, suffix: str) -> None:
+        """Delete."""
         if not self.enabled:
             return
         path = self._path(doc_id, content_hash, suffix)
@@ -64,6 +72,7 @@ class FileStorage:
             pass
 
     def delete_doc(self, doc_id: str) -> None:
+        """Delete Doc."""
         if not self.enabled or self._dir is None:
             return
         import shutil
@@ -72,4 +81,5 @@ class FileStorage:
 
 
 def raw_hash(data: bytes) -> str:
+    """Raw Hash."""
     return hashlib.sha256(data).hexdigest()

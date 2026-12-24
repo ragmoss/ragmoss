@@ -18,11 +18,13 @@ class RagTokenVerifier(TokenVerifier):
     """
 
     def __init__(self, db: Database, admin_token: str | None = None) -> None:
+        """Initialize the object."""
         super().__init__()
         self._db = db
         self._admin_token = admin_token
 
     async def verify_token(self, token: str) -> AccessToken | None:
+        """Verify a bearer token."""
         if self._admin_token and secrets.compare_digest(token, self._admin_token):
             return AccessToken(
                 token=token,

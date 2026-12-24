@@ -15,6 +15,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Settings."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     host: str = "127.0.0.1"
@@ -49,7 +51,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("QDRANT_JWT_TOKEN", "RAG_QDRANT_JWT_TOKEN"),
     )
     qdrant_jwt_ttl_seconds: int = Field(
-        default=3600, gt=0,
+        default=3600,
+        gt=0,
         validation_alias=AliasChoices("QDRANT_JWT_TTL_SECONDS", "RAG_QDRANT_JWT_TTL_SECONDS"),
     )
     qdrant_jwt_marker_collection: str | None = Field(
@@ -129,6 +132,7 @@ class Settings(BaseSettings):
     @field_validator("qdrant_auth_mode")
     @classmethod
     def _auth_mode(cls, value: str) -> str:
+        """Auth Mode."""
         if value not in {"none", "api_key", "jwt", "jwt_token"}:
             raise ValueError("qdrant_auth_mode must be one of: none, api_key, jwt, jwt_token")
         return value
@@ -136,6 +140,7 @@ class Settings(BaseSettings):
     @field_validator("embedding_provider")
     @classmethod
     def _provider(cls, value: str) -> str:
+        """Provider."""
         if value not in {"openai", "tei", "ollama"}:
             raise ValueError("embedding_provider must be one of: openai, tei, ollama")
         return value
@@ -143,12 +148,14 @@ class Settings(BaseSettings):
     @field_validator("host")
     @classmethod
     def _host(cls, value: str) -> str:
+        """Host."""
         if not value.strip():
             raise ValueError("host must not be empty")
         return value
 
     @model_validator(mode="after")
     def _cross_field(self) -> Settings:
+        """Cross Field."""
         if self.overlap_chars >= self.chunk_chars:
             raise ValueError("overlap_chars must be smaller than chunk_chars")
         if (self.tls_cert is None) != (self.tls_key is None):

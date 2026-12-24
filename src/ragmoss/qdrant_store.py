@@ -25,12 +25,11 @@ _NAMESPACE = uuid.UUID("11111111-1111-1111-1111-111111111111")
 
 
 def point_id(doc_id: str, chunk_index: int) -> uuid.UUID:
+    """Point Id."""
     return uuid.uuid5(_NAMESPACE, f"{doc_id}:{chunk_index}")
 
 
-def visibility_filter(
-    user_id: str, space: str | None = None, visibility: str = "all"
-) -> qm.Filter:
+def visibility_filter(user_id: str, space: str | None = None, visibility: str = "all") -> qm.Filter:
     """Visibility is always built server-side: owners OR shared_with.
 
     ``visibility`` narrows it per request: ``mine`` (own only),
@@ -58,6 +57,7 @@ def visibility_filter(
 
 
 def doc_filter(doc_id: str) -> qm.Filter:
+    """Doc Filter."""
     return qm.Filter(must=[qm.FieldCondition(key="doc_id", match=qm.MatchValue(value=doc_id))])
 
 
@@ -71,6 +71,7 @@ def _auth_mode(settings: Settings) -> str:
 
 
 def _is_auth_error(exc: Exception) -> bool:
+    """Is Auth Error."""
     status = getattr(exc, "status_code", None)
     if status in (401, 403):
         return True
@@ -82,12 +83,14 @@ class _JwtProvider:
     """Signs short-lived, collection-scoped JWTs and refreshes them."""
 
     def __init__(self, settings: Settings) -> None:
+        """Initialize the object."""
         self._settings = settings
         self._lock = threading.Lock()
         self._token: str | None = None
         self._expires_at: float = 0.0
 
     def __call__(self) -> str:
+        """Return the current token."""
         with self._lock:
             if self._token is None or time.time() > self._expires_at - 60:
                 self._token = self._sign()
@@ -95,6 +98,7 @@ class _JwtProvider:
             return self._token
 
     def _sign(self) -> str:
+        """Sign a short-lived, collection-scoped JWT."""
         secret = self._settings.qdrant_jwt_secret
         if secret is None:
             raise QdrantError("QDRANT_JWT_SECRET is required for jwt mode")
@@ -106,20 +110,26 @@ class _JwtProvider:
             payload["value_exists"] = {
                 "collection": self._settings.qdrant_jwt_marker_collection,
                 "matches": [
-                    {"key": self._settings.qdrant_jwt_marker_key,
-                     "value": self._settings.qdrant_jwt_marker_value},
+                    {
+                        "key": self._settings.qdrant_jwt_marker_key,
+                        "value": self._settings.qdrant_jwt_marker_value,
+                    },
                 ],
             }
         return pyjwt.encode(payload, secret.get_secret_value(), algorithm="HS256")
 
 
 class QdrantStore:
+    """Qdrant Store."""
+
     def __init__(self, settings: Settings, client: QdrantClient | None = None) -> None:
+        """Initialize the object."""
         self._settings = settings
         self._client = client or self._build_client(settings)
 
     @staticmethod
     def _build_client(settings: Settings) -> QdrantClient:
+        """Build a Qdrant client from settings."""
         if not settings.qdrant_url:
             raise QdrantError("QDRANT_URL is not set")
         parsed = urlparse(settings.qdrant_url)
@@ -163,6 +173,7 @@ class QdrantStore:
             raise QdrantError(str(exc)) from exc
 
     def ensure_collection(self, dim: int) -> None:
+        """Create the collection if missing and validate its schema."""
         if not self._settings.qdrant_url:
             raise QdrantError("QDRANT_URL is not set")
         try:
@@ -175,7 +186,8 @@ class QdrantStore:
                     "jwt mode is read-write only; create it once with an admin "
                     "key (api_key mode) or pre-create it in Qdrant"
                 )
-            self._run(self._client.create_collection,
+            self._run(
+                self._client.create_collection,
                 collection_name=self._settings.collection,
                 vectors_config={
                     "dense": qm.VectorParams(
@@ -193,6 +205,7 @@ class QdrantStore:
             raise QdrantError(f"failed to provision Qdrant collection: {exc}") from exc
 
     def _validate(self, dim: int) -> None:
+        """Validate."""
         info = self._run(self._client.get_collection, self._settings.collection)
         vectors = getattr(info.config.params, "vectors", None)
         if isinstance(vectors, dict):
@@ -207,34 +220,42 @@ class QdrantStore:
         # index surfaces as a search error rather than being hidden here.
 
     def _create_indexes(self) -> None:
+        """Create Indexes."""
         client = self._client
         name = self._settings.collection
         client.create_payload_index(
-            collection_name=name, field_name="owners",
+            collection_name=name,
+            field_name="owners",
             field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD, is_tenant=True),
         )
         client.create_payload_index(
-            collection_name=name, field_name="shared_with",
+            collection_name=name,
+            field_name="shared_with",
             field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
         )
         client.create_payload_index(
-            collection_name=name, field_name="space",
+            collection_name=name,
+            field_name="space",
             field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
         )
         client.create_payload_index(
-            collection_name=name, field_name="doc_id",
+            collection_name=name,
+            field_name="doc_id",
             field_schema=qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD),
         )
         client.create_payload_index(
-            collection_name=name, field_name="page",
+            collection_name=name,
+            field_name="page",
             field_schema=qm.IntegerIndexParams(type=qm.IntegerIndexType.INTEGER),
         )
         client.create_payload_index(
-            collection_name=name, field_name="chunk_index",
+            collection_name=name,
+            field_name="chunk_index",
             field_schema=qm.IntegerIndexParams(type=qm.IntegerIndexType.INTEGER),
         )
         client.create_payload_index(
-            collection_name=name, field_name="text",
+            collection_name=name,
+            field_name="text",
             field_schema=qm.TextIndexParams(
                 type=qm.TextIndexType.TEXT,
                 tokenizer=qm.TokenizerType.MULTILINGUAL,
@@ -255,6 +276,7 @@ class QdrantStore:
         shared_with: list[str],
         chunks: list[tuple[str, list[float], tuple[str, ...], int | None]],
     ) -> None:
+        """Upsert chunks into Qdrant in batches."""
         batch_size = 128
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
@@ -282,12 +304,15 @@ class QdrantStore:
                 )
             self._run(
                 self._client.upsert,
-                collection_name=self._settings.collection, points=points, wait=True,
+                collection_name=self._settings.collection,
+                points=points,
+                wait=True,
             )
 
     def search_dense(
         self, *, query_vector: list[float], flt: qm.Filter, limit: int
     ) -> list[dict[str, Any]]:
+        """Dense-only search."""
         response = self._run(
             self._client.query_points,
             collection_name=self._settings.collection,
@@ -300,9 +325,8 @@ class QdrantStore:
         )
         return self._to_hits(response.points)
 
-    def search_text(
-        self, *, query_text: str, flt: qm.Filter, limit: int
-    ) -> list[dict[str, Any]]:
+    def search_text(self, *, query_text: str, flt: qm.Filter, limit: int) -> list[dict[str, Any]]:
+        """Keyword-only search over the BM25 text index."""
         response = self._run(
             self._client.query_points,
             collection_name=self._settings.collection,
@@ -324,14 +348,13 @@ class QdrantStore:
         limit: int,
         prefetch_limit: int,
     ) -> list[dict[str, Any]]:
+        """Hybrid search: dense + BM25, fused with RRF."""
         response = self._run(
             self._client.query_points,
             collection_name=self._settings.collection,
             query=qm.FusionQuery(fusion=qm.Fusion.RRF),
             prefetch=[
-                qm.Prefetch(
-                    query=query_vector, using="dense", limit=prefetch_limit, filter=flt
-                ),
+                qm.Prefetch(query=query_vector, using="dense", limit=prefetch_limit, filter=flt),
                 qm.Prefetch(
                     query=qm.TextQuery(text=query_text),
                     using="text",
@@ -347,6 +370,7 @@ class QdrantStore:
 
     @staticmethod
     def _to_hits(points: Any) -> list[dict[str, Any]]:
+        """To Hits."""
         hits = []
         for point in points:
             payload = point.payload or {}
@@ -364,14 +388,18 @@ class QdrantStore:
         return hits
 
     def delete_by_doc(self, doc_id: str) -> None:
-        self._run(self._client.delete,
+        """Delete all points of a document."""
+        self._run(
+            self._client.delete,
             collection_name=self._settings.collection,
             points_selector=qm.FilterSelector(filter=doc_filter(doc_id)),
             wait=True,
         )
 
     def set_owners(self, doc_id: str, owners: list[str]) -> None:
-        self._run(self._client.set_payload,
+        """Update the owners payload of all chunks of a document."""
+        self._run(
+            self._client.set_payload,
             collection_name=self._settings.collection,
             payload={"owners": list(owners)},
             points=qm.FilterSelector(filter=doc_filter(doc_id)),
@@ -379,7 +407,9 @@ class QdrantStore:
         )
 
     def set_shared_with(self, doc_id: str, shared_with: list[str]) -> None:
-        self._run(self._client.set_payload,
+        """Update the shared_with payload of all chunks of a document."""
+        self._run(
+            self._client.set_payload,
             collection_name=self._settings.collection,
             payload={"shared_with": list(shared_with)},
             points=qm.FilterSelector(filter=doc_filter(doc_id)),

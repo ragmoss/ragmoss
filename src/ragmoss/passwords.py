@@ -9,10 +9,12 @@ _HASHER = PasswordHasher()
 
 
 def hash_password(password: str) -> str:
+    """Hash a password with argon2."""
     return _HASHER.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    """Verify a password against an argon2 hash."""
     try:
         return _HASHER.verify(password_hash, password)
     except VerifyMismatchError:

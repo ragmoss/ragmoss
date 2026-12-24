@@ -34,6 +34,7 @@ INSTRUCTIONS = (
 
 
 def _current_user() -> User:
+    """Return the authenticated user from the current token."""
     token = get_access_token()
     if token is None or not token.claims:
         raise RuntimeError("authentication required")
@@ -52,6 +53,7 @@ def create_app(
     qdrant: QdrantStore,
     embedding: EmbeddingClient,
 ) -> FastMCP:
+    """Build the FastMCP application with all tools and web routes."""
     service = RagService(settings, db, qdrant, embedding)
     app = FastMCP(
         "ragmoss",
@@ -64,6 +66,7 @@ def create_app(
 
     @app.custom_route("/health", methods=["GET"])
     async def health(_request: Any) -> JSONResponse:
+        """Health."""
         return JSONResponse({"status": "ok"})
 
     def _guard(fn):
@@ -71,6 +74,7 @@ def create_app(
 
         @wraps(fn)
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
+            """Wrapper."""
             try:
                 return await fn(*args, **kwargs)
             except RagError as exc:
@@ -93,6 +97,7 @@ def create_app(
         source: str | None = None,
         tags: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Rag Store."""
         _require_scope("upload")
         if space not in service.list_spaces(user=_current_user()):
             _require_scope("create_spaces")
@@ -126,9 +131,14 @@ def create_app(
         mode: str = "hybrid",
         visibility: str = "all",
     ) -> list[dict[str, Any]]:
+        """Rag Search."""
         _require_scope("read")
         hits = await service.search(
-            user=_current_user(), query=query, space=space, top_k=top_k, mode=mode,
+            user=_current_user(),
+            query=query,
+            space=space,
+            top_k=top_k,
+            mode=mode,
             visibility=visibility,
         )
         return [
@@ -147,6 +157,7 @@ def create_app(
     @app.tool("rag_list_spaces", description="List spaces visible to the current user.")
     @_guard
     async def rag_list_spaces() -> list[str]:
+        """Rag List Spaces."""
         _require_scope("read")
         return service.list_spaces(user=_current_user())
 
@@ -156,18 +167,21 @@ def create_app(
     )
     @_guard
     async def rag_list_documents(space: str | None = None) -> list[dict[str, Any]]:
+        """Rag List Documents."""
         _require_scope("read")
         return service.list_documents(user=_current_user(), space=space)
 
     @app.tool("rag_get_document", description="Fetch a full document by id, if visible.")
     @_guard
     async def rag_get_document(doc_id: str) -> dict[str, Any]:
+        """Rag Get Document."""
         _require_scope("read")
         return service.get_document(user=_current_user(), doc_id=doc_id)
 
     @app.tool("rag_delete", description="Remove the current user's ownership of a document.")
     @_guard
     async def rag_delete(doc_id: str) -> dict[str, str]:
+        """Rag Delete."""
         _require_scope("delete")
         service.delete(user=_current_user(), doc_id=doc_id)
         return {"status": "deleted", "doc_id": doc_id}
@@ -175,6 +189,7 @@ def create_app(
     @app.tool("rag_stats", description="Counts of visible documents and chunks per space.")
     @_guard
     async def rag_stats() -> dict[str, dict[str, int]]:
+        """Rag Stats."""
         _require_scope("read")
         return service.stats(user=_current_user())
 
@@ -184,6 +199,7 @@ def create_app(
     )
     @_guard
     async def rag_share(doc_id: str, target_username: str) -> dict[str, Any]:
+        """Rag Share."""
         _require_scope("share")
         return service.share(user=_current_user(), doc_id=doc_id, target_username=target_username)
 
@@ -193,12 +209,14 @@ def create_app(
     )
     @_guard
     async def rag_list_share_requests() -> list[dict[str, Any]]:
+        """Rag List Share Requests."""
         _require_scope("accept")
         return service.list_share_requests(user=_current_user())
 
     @app.tool("rag_accept_share", description="Accept a pending share request.")
     @_guard
     async def rag_accept_share(grant_id: int) -> dict[str, str]:
+        """Rag Accept Share."""
         _require_scope("accept")
         service.accept_share(user=_current_user(), grant_id=grant_id)
         return {"status": "accepted", "grant_id": str(grant_id)}
@@ -206,6 +224,7 @@ def create_app(
     @app.tool("rag_decline_share", description="Decline a pending share request.")
     @_guard
     async def rag_decline_share(grant_id: int) -> dict[str, str]:
+        """Rag Decline Share."""
         _require_scope("accept")
         service.decline_share(user=_current_user(), grant_id=grant_id)
         return {"status": "declined", "grant_id": str(grant_id)}
@@ -216,6 +235,7 @@ def create_app(
     )
     @_guard
     async def rag_revoke_share(doc_id: str, target_username: str) -> dict[str, str]:
+        """Rag Revoke Share."""
         _require_scope("share")
         service.revoke_share(user=_current_user(), doc_id=doc_id, target_username=target_username)
         return {"status": "revoked", "doc_id": doc_id}
@@ -245,6 +265,7 @@ def create_app(
     async def admin_create_user(
         username: str, password_hash: str | None = None, password: str | None = None
     ) -> dict[str, str]:
+        """Admin Create User."""
         _require_admin()
         if db.get_user_by_username(username) is not None:
             raise RuntimeError(f"user {username} already exists")
@@ -263,6 +284,7 @@ def create_app(
     )
     @_guard
     async def admin_disable_user(username: str) -> dict[str, str]:
+        """Admin Disable User."""
         _require_admin()
         user = db.get_user_by_username(username)
         if user is None:
@@ -274,6 +296,7 @@ def create_app(
     @app.tool("admin_enable_user", description="Admin only: re-enable a user.")
     @_guard
     async def admin_enable_user(username: str) -> dict[str, str]:
+        """Admin Enable User."""
         _require_admin()
         user = db.get_user_by_username(username)
         if user is None:
@@ -288,12 +311,14 @@ def create_app(
     )
     @_guard
     async def admin_list_users() -> list[dict[str, str]]:
+        """Admin List Users."""
         _require_admin()
         return [{"user_id": u.id, "username": u.username} for u in db.list_users()]
 
     @app.tool("rag_unshare", description="Leave a shared document (grantee only).")
     @_guard
     async def rag_unshare(doc_id: str) -> dict[str, str]:
+        """Rag Unshare."""
         _require_scope("accept")
         service.unshare(user=_current_user(), doc_id=doc_id)
         return {"status": "unshared", "doc_id": doc_id}

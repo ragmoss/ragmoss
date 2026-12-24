@@ -18,10 +18,12 @@ _PANDOC_EXTENSIONS = {".docx", ".odt", ".html", ".htm", ".epub"}
 
 
 def _read_text(path: Path) -> str:
+    """Read Text."""
     return path.read_bytes().decode("utf-8", errors="replace")
 
 
 def _parse_pdf(path: Path) -> list[tuple[int | None, str]]:
+    """Parse Pdf."""
     import pymupdf  # local import: only needed for PDF ingestion
 
     pages: list[tuple[int | None, str]] = []
@@ -36,6 +38,7 @@ def _parse_pdf(path: Path) -> list[tuple[int | None, str]]:
 
 
 def _parse_pandoc(path: Path) -> list[tuple[int | None, str]]:
+    """Parse Pandoc."""
     if shutil.which("pandoc") is None:
         raise RagError("pandoc is required to ingest this file type but was not found")
     try:
