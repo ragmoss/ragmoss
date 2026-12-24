@@ -5,13 +5,13 @@ repo_name: catfield123/agentic-rag
 theme:
   name: material
   logo: assets/logo.svg
-  extra_css:
-    - assets/custom.css
   features:
     - navigation.sections
     - navigation.expand
     - navigation.instant
     - content.code.copy
+extra_css:
+  - assets/custom.css
 extra:
   version:
     provider: mike
