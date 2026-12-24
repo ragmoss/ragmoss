@@ -26,7 +26,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRS: ${{ steps.release.outputs.prs }}
         run: |
-          for pr in $(echo "$PRS" | jq -r '.[]'); do
+          for pr in $(echo "$PRS" | jq -r '.[].number'); do
             gh pr merge --auto --squash "$pr"
           done
       # Docker image publishing is handled by .github/workflows/docker.yml
