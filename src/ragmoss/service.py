@@ -217,12 +217,35 @@ class RagService:
         source: str | None = None,
         tags: list[str] | None = None,
     ) -> StoreResult:
-        """Ingest a file (CLI only). PDF chunks keep their page number."""
-        from .parsing import parse_file
+        """Ingest a file from disk (CLI). PDF chunks keep their page number."""
+        return await self.ingest_bytes(
+            user=user,
+            filename=path.name,
+            data=path.read_bytes(),
+            space=space,
+            title=title,
+            source=source,
+            tags=tags,
+        )
+
+    async def ingest_bytes(
+        self,
+        *,
+        user: User,
+        filename: str,
+        data: bytes,
+        space: str,
+        title: str | None = None,
+        source: str | None = None,
+        tags: list[str] | None = None,
+    ) -> StoreResult:
+        """Ingest file bytes (MCP ``rag_upload_file`` and CLI). PDF chunks keep
+        their page number."""
+        from .parsing import parse_bytes
 
         if not space.strip():
             raise ValidationError("space must not be empty")
-        pages = parse_file(path, max_doc_bytes=self.settings.max_doc_bytes)
+        pages = parse_bytes(filename, data, max_doc_bytes=self.settings.max_doc_bytes)
         full_text = "\n\n".join(text for _page, text in pages)
         if len(full_text) > self.settings.max_doc_chars:
             raise ValidationError(f"document exceeds max_doc_chars ({self.settings.max_doc_chars})")
@@ -236,25 +259,25 @@ class RagService:
             self._audit(user.id, "rag_ingest", {"doc_id": existing.doc_id, "deduplicated": True})
             return StoreResult(doc_id=existing.doc_id, deduplicated=True, chunks=0)
         doc_id = str(uuid4())
+        stem = Path(filename).stem
         self.db.insert_document_pending(
             doc_id=doc_id,
             content_hash=digest,
             embedding_model=self.settings.embedding_model,
             embedding_dim=self.settings.embedding_dim or 1024,
             space=space.strip(),
-            title=title or path.stem,
-            source=source or str(path),
+            title=title or stem,
+            source=source or filename,
             tags=tags or [],
             text=normalize_text(full_text),
         )
         self.db.add_owner(doc_id, user.id)
         if self.file_storage.enabled:
-            raw = path.read_bytes()
             self.file_storage.save(
                 doc_id=doc_id,
-                content_hash=raw_hash(raw),
-                data=raw,
-                suffix=path.suffix.lower(),
+                content_hash=raw_hash(data),
+                data=data,
+                suffix=Path(filename).suffix.lower(),
             )
         chunks = []
         for page, page_text in pages:
@@ -270,8 +293,8 @@ class RagService:
             doc_id,
             chunks,
             space=space.strip(),
-            title=title or path.stem,
-            source=source or str(path),
+            title=title or stem,
+            source=source or filename,
             tags=tags or [],
             shared_with=[],
         )

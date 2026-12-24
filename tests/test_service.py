@@ -5,6 +5,24 @@ from ragmoss.qdrant_store import visibility_filter
 from ragmoss.service import RagService
 
 
+async def test_ingest_bytes_uploads_file(service: RagService, alice):
+    result = await service.ingest_bytes(
+        user=alice,
+        filename="notes.md",
+        data=b"# Heading\n\nFile upload works.",
+        space="notes",
+    )
+    assert result.chunks >= 1
+    again = await service.ingest_bytes(
+        user=alice,
+        filename="notes.md",
+        data=b"# Heading\n\nFile upload works.",
+        space="notes",
+    )
+    assert again.deduplicated is True
+    assert again.doc_id == result.doc_id
+
+
 async def test_store_deduplicates_same_text(service: RagService, alice):
     first = await service.store(user=alice, text="Hello world", space="notes")
     second = await service.store(user=alice, text="Hello world", space="notes")

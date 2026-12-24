@@ -22,6 +22,25 @@ is deduplicated; a second uploader becomes a co-owner.
 
 Returns `doc_id`, `deduplicated`, `chunks`.
 
+### `rag_upload_file`
+
+Upload a **file** (not text) into a space: PDF, `.txt`, `.md`, `.docx`,
+`.odt`, `.html`, `.epub`. The file is parsed (PDF keeps page numbers),
+chunked, embedded, and indexed. Identical content is deduplicated;
+a second uploader becomes a co-owner. Use this for every file;
+use `rag_store` only for plain text.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `filename` | string | yes | Original file name; the extension selects the parser. |
+| `content_base64` | string | yes | Raw file bytes, base64-encoded. |
+| `space` | string | yes | Category, e.g. `ai-articles`. |
+| `title` | string | no | Display title (defaults to the file stem). |
+| `source` | string | no | Where the file came from. |
+| `tags` | list[string] | no | Free-form tags. |
+
+Returns `doc_id`, `deduplicated`, `chunks`.
+
 ### `rag_search`
 
 Search stored knowledge.
