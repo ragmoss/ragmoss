@@ -1,136 +1,77 @@
-# agentic-rag
+<p align="center">
+  <img src="docs/assets/logo.svg" width="112" alt="agentic-rag logo">
+</p>
 
-Self-hosted RAG for local AI agents. One MCP server, one Qdrant
-collection, one SQLite database — with per-user tokens, spaces,
-sharing with confirmation, and deduplication by content hash.
+<h1 align="center">agentic-rag</h1>
 
-Built for local developers and small teams. Bring your own Qdrant
-(and embedding service) if you want: the service provisions its
-collection itself.
+<p align="center">
+  Self-hosted RAG for local AI agents.<br>
+  One MCP server, one Qdrant collection, one SQLite database.
+</p>
 
-## Features
+<p align="center">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0">
+  <img src="https://img.shields.io/badge/python-3.12%2B-blue" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/MCP-FastMCP-0ea5a4" alt="FastMCP">
+  <img src="https://img.shields.io/badge/Qdrant-%3E%3D1.20-orange" alt="Qdrant 1.20+">
+  <img src="https://img.shields.io/badge/docker-hub-agentic--rag-lightgrey" alt="Docker Hub">
+</p>
 
-- MCP server (FastMCP, streamable HTTP) with Bearer tokens per user
-- Hybrid search: dense embeddings + Qdrant BM25 full-text index, fused
-  with RRF
-- Spaces: scope searches to a category (`ai-articles`, `notes`, ...)
-- Sharing: a document owner asks, the other user accepts, access is
-  reversible
-- Content-hash dedup: identical text uploaded by two users becomes
-  co-ownership, not a share request
-- Recursive structural chunking with heading context
-- SQLite control plane (users, tokens, documents, shares, audit),
-  Qdrant as a search projection
-- CLI in the style of `vllm serve`: flags override environment
+Per-user tokens, spaces, sharing with confirmation, and
+content-hash deduplication — no cloud, no registration, no agent
+account required. Bring your own Qdrant and embedding service.
 
 ## Quick start
 
-Requirements: Docker, a Qdrant instance (version ≥ 1.20), and an
-embedding service (vLLM or TEI, see below).
-
 ```bash
-docker run --rm -p 8000:8000 \
-  -v rag_data:/data \
-  -e QDRANT_URL=http://qdrant:6333 \
-  -e EMBEDDING_BASE_URL=http://embedding:8001 \
-  -e EMBEDDING_MODEL=Qwen/Qwen3-Embedding-0.6B \
-  agentic-rag:0.1.0
-```
-
-Or with the included compose file (only `rag-mcp`):
-
-```bash
-cp .env.example .env   # fill in QDRANT_URL and EMBEDDING_BASE_URL
+cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
-```
-
-Create a user and a token:
-
-```bash
 docker compose run --rm rag-mcp users create alice
 docker compose run --rm rag-mcp tokens issue alice --label pi
 ```
 
-Configure pi (`~/.pi/agent/mcp.json`):
+Then point pi at the server (see [docs](docs/deployment.md)).
 
-```json
-{
-  "mcpServers": {
-    "rag": {
-      "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
+## Features
 
-Tools: `rag_store`, `rag_search`, `rag_list_spaces`,
-`rag_list_documents`, `rag_get_document`, `rag_delete`, `rag_stats`,
-plus sharing tools (`rag_share`, `rag_accept_share`, ...). Tell the
-agent to search before answering and to store important facts.
+- **MCP server** (FastMCP, streamable HTTP) with a Bearer token per user
+- **Hybrid search** — dense embeddings + Qdrant BM25, fused with RRF
+- **Spaces** — scope searches to a category (`ai-articles`, `notes`, ...)
+- **Sharing** — owner asks, the other user accepts, access is reversible
+- **Dedup by content hash** — identical text from two users becomes
+  co-ownership, not a share request
+- **CLI like `vllm serve`** — flags override environment variables
 
-## Qdrant
+## Tools
 
-Qdrant is not part of this repository. See
-[`docs/qdrant-example.yml`](docs/qdrant-example.yml) for a local
-example. The service creates and validates its collection on
-startup (`rag-mcp qdrant init` does the same on demand).
+| Tool | What it does |
+|---|---|
+| `rag_store` | Store text in a space (chunking, embedding, dedup) |
+| `rag_search` | Hybrid / dense / keyword search, optionally per space |
+| `rag_list_spaces`, `rag_list_documents` | Visible spaces and documents |
+| `rag_get_document`, `rag_delete`, `rag_stats` | Read, remove, count |
+| `rag_share`, `rag_accept_share`, ... | Share with confirmation |
 
-## Embedding service
-
-The embedding service is external. vLLM example:
-
-```bash
-vllm serve Qwen/Qwen3-Embedding-0.6B --runner pooling --port 8001
-```
-
-TEI example:
-
-```bash
-docker run --gpus all -p 8001:80 \
-  -v tei_data:/data \
-  ghcr.io/huggingface/text-embeddings-inference:cuda-1.10 \
-  --model-id Qwen/Qwen3-Embedding-0.6B
-```
-
-Set `EMBEDDING_BASE_URL` to the service URL and `EMBEDDING_MODEL`
-to the model id. The default provider is OpenAI-compatible
-(`/v1/embeddings`); `tei` and `ollama` providers are also supported.
-
-## Configuration
-
-CLI flags override environment variables, which override defaults.
-Secrets (`QDRANT_API_KEY`, `EMBEDDING_API_KEY`) are environment-only.
-
-| Flag | Env | Default | Meaning |
-|---|---|---|---|
-| `--host` | — | `127.0.0.1` | Bind address |
-| `--port` | — | `8000` | Port |
-| `--qdrant-url` | `QDRANT_URL` | — | Qdrant URL |
-| `--embedding-url` | `EMBEDDING_BASE_URL` | — | Embedding service URL |
-| `--embedding-model` | `EMBEDDING_MODEL` | `Qwen/Qwen3-Embedding-0.6B` | Model id |
-| `--collection` | — | `rag` | Qdrant collection |
-| `--db-path` | `RAG_DB_PATH` | `data/rag.db` | SQLite path |
-| `--chunk-chars` | — | `800` | Max chunk characters |
-| `--tls-cert` / `--tls-key` | `RAG_TLS_CERT` / `RAG_TLS_KEY` | — | HTTPS |
-
-## Development
-
-```bash
-uv sync --locked
-uv run pytest
-uv run ruff check .
-uv run mypy src
-```
+Full reference: [docs/tools.md](docs/tools.md). Configuration:
+[docs/configuration.md](docs/configuration.md).
 
 ## Documentation
 
+- [Documentation](docs/index.md) — architecture, deployment,
+  operations, troubleshooting
 - [`AGENT_SETUP.md`](AGENT_SETUP.md) — instructions for an agent
   setting this up for a user
-- [`docs/architecture.md`](docs/architecture.md)
-- [`docs/deployment.md`](docs/deployment.md)
-- [`docs/operations.md`](docs/operations.md)
-- [`docs/troubleshooting.md`](docs/troubleshooting.md)
+
+## News
+
+- **2026-12-24 — First release.** `agentic-rag 0.1.0`: MCP server,
+  Qdrant + SQLite, spaces, sharing, per-user tokens. See
+  [docs/news.md](docs/news.md).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues and pull requests
+are welcome; releases are automated from Conventional Commits.
 
 ## License
 

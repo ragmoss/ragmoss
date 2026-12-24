@@ -1,0 +1,21 @@
+site_name: agentic-rag
+site_url: https://example.invalid/agentic-rag/
+theme:
+  name: material
+  logo: assets/logo.svg
+  features:
+    - navigation.tabs
+    - content.code.copy
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Deployment: deployment.md
+  - Tools: tools.md
+  - Configuration: configuration.md
+  - Operations: operations.md
+  - Troubleshooting: troubleshooting.md
+  - News: news.md

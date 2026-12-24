@@ -28,6 +28,9 @@ data/
 *.sqlite3-wal
 *.sqlite3-shm
 
+# Docs build output
+site/
+
 # Editor / OS
 .idea/
 .vscode/
