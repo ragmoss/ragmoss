@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/logo.svg" width="112" alt="agentic-rag logo"></p>
+<p align="center"><img src="assets/logo.svg" width="112" alt="ragmoss logo"></p>
 
-# agentic-rag
+# Ragmoss
 
 **Current version: 0.1.0** — see [News](news.md) for what changed.
 

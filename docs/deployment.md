@@ -7,7 +7,7 @@ cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
 ```
 
-The compose file contains only `rag-mcp`. Start Qdrant separately
+The compose file contains only `ragmoss`. Start Qdrant separately
 and an embedding service (vLLM or TEI).
 
 ### Qdrant (local example)
@@ -51,6 +51,6 @@ its own collection; it never touches other collections.
 
 ## TLS
 
-Either pass `--tls-cert` / `--tls-key` to `rag-mcp serve`, or put
+Either pass `--tls-cert` / `--tls-key` to `ragmoss serve`, or put
 a reverse proxy (Caddy/Nginx) in front. See
 [Operations](operations.md) for a sample Caddyfile.

@@ -1,5 +1,5 @@
 
-from agentic_rag.service import RagService
+from ragmoss.service import RagService
 
 
 async def test_delete_user_promotes_grantee_to_co_owner(service: RagService, alice, bob):

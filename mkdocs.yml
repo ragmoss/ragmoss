@@ -1,7 +1,7 @@
-site_name: agentic-rag
-site_url: https://catfield123.github.io/agentic-rag/
-repo_url: https://github.com/catfield123/agentic-rag
-repo_name: catfield123/agentic-rag
+site_name: Ragmoss
+site_url: https://catfield123.github.io/ragmoss/
+repo_url: https://github.com/catfield123/ragmoss
+repo_name: catfield123/ragmoss
 theme:
   name: material
   logo: assets/logo.svg

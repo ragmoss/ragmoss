@@ -1,6 +1,6 @@
 # Agent setup guide
 
-You are an agent setting up agentic-rag for a user. Follow this
+You are an agent setting up ragmoss for a user. Follow this
 file strictly. Do not invent URLs, ports, keys, or users.
 
 ## 1. Ask first, do not guess
@@ -30,9 +30,9 @@ If anything is unclear from the context, ask the user:
    and check the embedding service responds.
 3. Configure `.env` from `.env.example` (locally only).
 4. Start the service: `docker compose up -d` (or `docker run`).
-5. Provision the collection: `docker compose run --rm rag-mcp qdrant init`.
-6. Create users: `docker compose run --rm rag-mcp users create <name>`.
-7. Issue tokens: `docker compose run --rm rag-mcp tokens issue <name>`.
+5. Provision the collection: `docker compose run --rm ragmoss qdrant init`.
+6. Create users: `docker compose run --rm ragmoss users create <name>`.
+7. Issue tokens: `docker compose run --rm ragmoss tokens issue <name>`.
 8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and
    `Authorization: Bearer <token>`.
 9. Smoke test: store a document with `rag_store`, search it with

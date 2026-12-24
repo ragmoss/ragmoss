@@ -1,6 +1,6 @@
 """Command line interface, in the style of ``vllm serve``.
 
-``rag-mcp serve`` is the default. Secrets come only from the
+``ragmoss serve`` is the default. Secrets come only from the
 environment; CLI flags override env values.
 """
 
@@ -21,7 +21,7 @@ from .qdrant_store import QdrantStore
 from .server import create_app
 from .service import RagService
 
-logger = logging.getLogger("agentic_rag")
+logger = logging.getLogger("ragmoss")
 
 
 def _add_serve_args(parser: argparse.ArgumentParser) -> None:
@@ -118,8 +118,8 @@ def _cmd_users(args: argparse.Namespace) -> int:
                 return 1
             # CLI runs on the host: it is the trusted admin path.
             # The service handles document transfer/deletion rules.
-            from agentic_rag.embeddings import build_embedding_client
-            from agentic_rag.qdrant_store import QdrantStore
+            from ragmoss.embeddings import build_embedding_client
+            from ragmoss.qdrant_store import QdrantStore
 
             settings = build_settings()
             result = RagService(
@@ -175,7 +175,7 @@ def _cmd_qdrant_init(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="rag-mcp", description="Self-hosted RAG MCP service")
+    parser = argparse.ArgumentParser(prog="ragmoss", description="Self-hosted RAG MCP service")
     sub = parser.add_subparsers(dest="command")
 
     serve = sub.add_parser("serve", help="Start the MCP server (default)")
@@ -216,7 +216,7 @@ def build_parser() -> argparse.ArgumentParser:
     init_cmd.set_defaults(func=_cmd_qdrant_init)
 
     version = sub.add_parser("version")
-    version.set_defaults(func=lambda _args: print("agentic-rag 0.1.0") or 0)
+    version.set_defaults(func=lambda _args: print("ragmoss 0.1.0") or 0)
     return parser
 
 
@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not hasattr(args, "func"):
-        # No subcommand: behave like `rag-mcp serve`.
+        # No subcommand: behave like `ragmoss serve`.
         serve_parser = argparse.ArgumentParser(add_help=False)
         _add_serve_args(serve_parser)
         known, _unknown = serve_parser.parse_known_args(argv or [])

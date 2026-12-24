@@ -53,7 +53,7 @@ def create_app(
 ) -> FastMCP:
     service = RagService(settings, db, qdrant, embedding)
     app = FastMCP(
-        "rag-mcp", instructions=INSTRUCTIONS,
+        "ragmoss", instructions=INSTRUCTIONS,
         auth=RagTokenVerifier(
             db,
             admin_token=settings.admin_token.get_secret_value()

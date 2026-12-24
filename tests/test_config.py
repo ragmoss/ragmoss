@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agentic_rag.config import Settings, build_settings
+from ragmoss.config import Settings, build_settings
 
 
 def test_cli_overrides_beat_defaults():

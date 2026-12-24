@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from agentic_rag.config import Settings
-from agentic_rag.db import Database
-from agentic_rag.service import RagService
+from ragmoss.config import Settings
+from ragmoss.db import Database
+from ragmoss.service import RagService
 
 
 class FakeEmbedding:

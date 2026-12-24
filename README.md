@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="112" alt="agentic-rag logo">
+  <img src="docs/assets/logo.svg" width="112" alt="ragmoss logo">
 </p>
 
-<h1 align="center">agentic-rag</h1>
+<h1 align="center">Ragmoss</h1>
 
 <p align="center">
   Self-hosted RAG for local AI agents.<br>
@@ -18,7 +18,7 @@
 
 ## What is it?
 
-`agentic-rag` is a small RAG service that AI agents (pi, Claude
+`Ragmoss` is a small RAG service that AI agents (pi, Claude
 Code, Cursor, ...) talk to over **MCP**. You give it text — a
 document, a note, an important fact — and the agent can later
 retrieve it with semantic + keyword search.
@@ -65,8 +65,8 @@ Requirements: Docker, Qdrant ≥ 1.20, an embedding service
 ```bash
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
-docker compose run --rm rag-mcp users create alice
-docker compose run --rm rag-mcp tokens issue alice --label pi
+docker compose run --rm ragmoss users create alice
+docker compose run --rm ragmoss tokens issue alice --label pi
 ```
 
 Configure pi (`~/.pi/agent/mcp.json`):
@@ -98,7 +98,7 @@ fresh install, an agent can also follow
 
 ## News
 
-- **2026-12-24 — First release.** `agentic-rag 0.1.0`: MCP server,
+- **2026-12-24 — First release.** `ragmoss 0.1.0`: MCP server,
   Qdrant + SQLite, spaces, sharing, per-user tokens. See
   [docs/news.md](docs/news.md).
 

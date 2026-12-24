@@ -8,7 +8,7 @@ flowchart TB
         PI["pi / agent<br/><i>Bearer token</i>"]
     end
 
-    subgraph Service["rag-mcp"]
+    subgraph Service["ragmoss"]
         Tools["MCP tools"]
         Svc["Service<br/><i>visibility filter · dedup · chunking</i>"]
         Q["QdrantStore<br/><i>collection provisioning</i>"]
@@ -54,7 +54,7 @@ half-visible document.
 
 ## Collection provisioning
 
-On startup (and via `rag-mcp qdrant init`) the service creates the
+On startup (and via `ragmoss qdrant init`) the service creates the
 collection if it is missing and validates the schema: dense vector
 size, BM25 text index on `text`, and payload indexes on `owners`,
 `shared_with`, `space`, `doc_id`, and `chunk_index`. Payload

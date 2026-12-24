@@ -1,5 +1,5 @@
-from agentic_rag.chunking import chunk_text
-from agentic_rag.hashing import content_hash, normalize_text
+from ragmoss.chunking import chunk_text
+from ragmoss.hashing import content_hash, normalize_text
 
 
 def test_heading_path_is_context_not_content():

@@ -18,7 +18,7 @@ jobs:
         id: release
         with:
           release-type: python
-          package-name: agentic-rag
+          package-name: ragmoss
       - name: Enable auto-merge of the release PR
         if: steps.release.outputs.prs_created == 'true'
         env:
@@ -33,5 +33,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            agentic-rag:${{ steps.release.outputs.tag_name }}
-            agentic-rag:latest
+            ragmoss:${{ steps.release.outputs.tag_name }}
+            ragmoss:latest

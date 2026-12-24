@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TB
     subgraph Host["Host"]
-        Compose["docker compose<br/><i>rag-mcp only</i>"]
+        Compose["docker compose<br/><i>ragmoss only</i>"]
         Vol[("Volume: rag_data<br/><i>SQLite</i>")]
         Compose --> Vol
     end
@@ -21,7 +21,7 @@ flowchart TB
     Backup -.-> Qdr
 ```
 
-The compose file ships only `rag-mcp`. Qdrant and the embedding
+The compose file ships only `ragmoss`. Qdrant and the embedding
 service are external by design, so an enterprise deployment can
 point `QDRANT_URL` at an existing cluster. The `rag_data` volume
 holds the only state the service owns.

@@ -16,10 +16,10 @@ RUN useradd --system --uid 10001 --home-dir /app rag \
 USER rag
 ENV PATH="/app/.venv/bin:$PATH"
 VOLUME ["/data"]
-ENTRYPOINT ["rag-mcp"]
+ENTRYPOINT ["ragmoss"]
 CMD ["serve"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
-LABEL org.opencontainers.image.title="agentic-rag" \
+LABEL org.opencontainers.image.title="ragmoss" \
       org.opencontainers.image.description="Self-hosted RAG MCP service for local AI agents" \
       org.opencontainers.image.licenses="Apache-2.0"

@@ -25,7 +25,7 @@ class RagTokenVerifier(TokenVerifier):
     async def verify_token(self, token: str) -> AccessToken | None:
         if self._admin_token and secrets.compare_digest(token, self._admin_token):
             return AccessToken(
-                token=token, client_id="rag-mcp", scopes=[],
+                token=token, client_id="ragmoss", scopes=[],
                 subject="admin", claims={"admin": True},
             )
         user = self._db.verify_token(token)
@@ -33,7 +33,7 @@ class RagTokenVerifier(TokenVerifier):
             return None
         return AccessToken(
             token=token,
-            client_id="rag-mcp",
+            client_id="ragmoss",
             scopes=[],
             subject=user.id,
             claims={"user_id": user.id, "username": user.username},

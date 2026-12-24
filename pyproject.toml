@@ -1,5 +1,5 @@
 [project]
-name = "agentic-rag"
+name = "ragmoss"
 version = "0.1.0"
 description = "Self-hosted RAG MCP service for local AI agents"
 readme = "README.md"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-rag-mcp = "agentic_rag.cli:main"
+ragmoss = "ragmoss.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]

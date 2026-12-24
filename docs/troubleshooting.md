@@ -9,6 +9,6 @@
   below the indexing threshold are searched by brute force until
   the optimizer finishes. Wait for the collection status to turn green.
 - **401 on every tool**: the token is missing, revoked, or expired.
-  Issue a new one with `rag-mcp tokens issue`.
+  Issue a new one with `ragmoss tokens issue`.
 - **Qdrant older than 1.20**: the BM25 text index is unavailable.
   Upgrade Qdrant; there is no fallback in v1.

@@ -1,6 +1,6 @@
 services:
-  rag-mcp:
-    image: agentic-rag:0.1.0
+  ragmoss:
+    image: ragmoss:0.1.0
     build: .
     command: serve
     environment:

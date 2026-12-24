@@ -3,7 +3,7 @@
 CLI flags override environment variables, which override defaults.
 Secrets are environment-only and are never accepted as CLI flags.
 
-## CLI flags (`rag-mcp serve`)
+## CLI flags (`ragmoss serve`)
 
 | Flag | Type | Default | Meaning |
 |---|---|---|---|
@@ -40,12 +40,12 @@ Secrets are environment-only and are never accepted as CLI flags.
 
 | Command | What it does |
 |---|---|
-| `rag-mcp serve` | Start the MCP server (default when no subcommand is given). |
-| `rag-mcp users create <username>` | Create a user (trusted local admin path). |
-| `rag-mcp users list` | List users. |
-| `rag-mcp users delete <username> [--delete-documents]` | Delete a user; shared documents go to grantees as co-owners. With the flag, sole-owner documents are also deleted from Qdrant. |
-| `rag-mcp tokens issue <username> [--label] [--expires-days]` | Issue a token, shown once. |
-| `rag-mcp tokens revoke <id>` | Revoke a token by id. |
-| `rag-mcp tokens list` | List tokens (never the secret itself). |
-| `rag-mcp qdrant init` | Create/validate the Qdrant collection. |
-| `rag-mcp version` | Print the version. |
+| `ragmoss serve` | Start the MCP server (default when no subcommand is given). |
+| `ragmoss users create <username>` | Create a user (trusted local admin path). |
+| `ragmoss users list` | List users. |
+| `ragmoss users delete <username> [--delete-documents]` | Delete a user; shared documents go to grantees as co-owners. With the flag, sole-owner documents are also deleted from Qdrant. |
+| `ragmoss tokens issue <username> [--label] [--expires-days]` | Issue a token, shown once. |
+| `ragmoss tokens revoke <id>` | Revoke a token by id. |
+| `ragmoss tokens list` | List tokens (never the secret itself). |
+| `ragmoss qdrant init` | Create/validate the Qdrant collection. |
+| `ragmoss version` | Print the version. |

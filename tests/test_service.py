@@ -1,8 +1,8 @@
 import pytest
 
-from agentic_rag.errors import NotFoundError, PermissionDeniedError, ValidationError
-from agentic_rag.qdrant_store import visibility_filter
-from agentic_rag.service import RagService
+from ragmoss.errors import NotFoundError, PermissionDeniedError, ValidationError
+from ragmoss.qdrant_store import visibility_filter
+from ragmoss.service import RagService
 
 
 async def test_store_deduplicates_same_text(service: RagService, alice):
