@@ -1,0 +1,5 @@
+/* Put the search box rightmost in the header:
+   logo/title ... repo, version, search */
+.md-header__inner > .md-search {
+  order: 99;
+}
