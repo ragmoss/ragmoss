@@ -1,10 +1,13 @@
 site_name: Ragmoss
-site_url: https://catfield123.github.io/ragmoss/
-repo_url: https://github.com/catfield123/ragmoss
-repo_name: catfield123/ragmoss
+site_url: https://ragmoss.github.io/ragmoss/
+repo_url: https://github.com/ragmoss/ragmoss
+repo_name: ragmoss/ragmoss
 theme:
   name: material
   logo: assets/logo.svg
+  palette:
+    primary: green
+    accent: green
   favicon: assets/logo.svg
   features:
     - navigation.sections

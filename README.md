@@ -66,6 +66,11 @@ them explicitly.
 Requirements: Docker, Qdrant ≥ 1.20, an embedding service
 (vLLM or TEI).
 
+Prebuilt images are published to GHCR on every release:
+`ghcr.io/ragmoss/ragmoss:latest` (or a pinned version such as
+`ghcr.io/ragmoss/ragmoss:0.1.0`). The compose file pulls the
+image by default — no local build needed:
+
 ```bash
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
@@ -93,13 +98,17 @@ port: `/ui/` (user) and `/admin/` (admin).
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — data flow and isolation model
-- [Deployment](docs/deployment.md) — local and BYO-Qdrant setups
-- [Tools](docs/tools.md) — every MCP tool and its arguments
-- [Configuration](docs/configuration.md) — CLI flags vs environment
-- [Operations](docs/operations.md) — backups, monitoring, TLS
-- [Troubleshooting](docs/troubleshooting.md)
-- [News](docs/news.md) — releases, papers, announcements
+Full documentation is published at
+[ragmoss.github.io/ragmoss](https://ragmoss.github.io/ragmoss/) —
+with a version selector, so you can read the docs for any release:
+
+- [Architecture](https://ragmoss.github.io/ragmoss/latest/architecture/) — data flow and isolation model
+- [Deployment](https://ragmoss.github.io/ragmoss/latest/deployment/) — local and BYO-Qdrant setups
+- [Tools](https://ragmoss.github.io/ragmoss/latest/tools/) — every MCP tool and its arguments
+- [Configuration](https://ragmoss.github.io/ragmoss/latest/configuration/) — CLI flags vs environment
+- [Operations](https://ragmoss.github.io/ragmoss/latest/operations/) — backups, monitoring, TLS
+- [Troubleshooting](https://ragmoss.github.io/ragmoss/latest/troubleshooting/)
+- [News](https://ragmoss.github.io/ragmoss/latest/news/) — releases, papers, announcements
 
 ## What's new in 0.1.0
 
