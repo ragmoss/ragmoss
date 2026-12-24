@@ -1,12 +1,5 @@
 # Architecture
 
-```mermaid
-flowchart LR
-  PI["pi / agent"] -->|"Bearer token, MCP"| S["rag-mcp"]
-  S -->|"embeddings (external)"| E["vLLM / TEI"]
-  S -->|"vectors + BM25"| Q["Qdrant"]
-  S -->|"users, tokens, documents, shares"| D["SQLite"]
-```
 
 - SQLite is the source of truth for documents, ownership, shares and
   audit. Qdrant holds vectors and a search projection (payload).

@@ -32,14 +32,6 @@ them explicitly.
 
 ## How it works
 
-```mermaid
-flowchart LR
-  PI["pi / agent"] -->|"Bearer token, MCP"| S["rag-mcp"]
-  S -->|"embeddings (external)"| E["vLLM / TEI"]
-  S -->|"vectors + BM25"| Q["Qdrant"]
-  S -->|"users, tokens, documents, shares"| D["SQLite"]
-```
-
 - **SQLite** is the source of truth: users, tokens, documents,
   ownership, share grants, audit. **Qdrant** is only a search
   projection (vectors + payload). Ingestion is two-phase, so a
