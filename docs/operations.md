@@ -1,6 +1,6 @@
 # Operations
 
-## Deployment topology
+## Example Deployment topology
 
 ```mermaid
 flowchart TB

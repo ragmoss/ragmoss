@@ -3,8 +3,8 @@
 ## Data flow
 
 ```mermaid
-flowchart LR
-    subgraph Clients
+flowchart TB
+    subgraph Clients["Clients"]
         PI["pi / agent<br/><i>Bearer token</i>"]
     end
 
