@@ -34,7 +34,8 @@ class FileStorage:
 
     def _path(self, doc_id: str, content_hash: str, suffix: str) -> Path:
         """Path."""
-        assert self._dir is not None
+        if self._dir is None:
+            raise RagError("file storage is not enabled")
         return self._dir / doc_id / f"{content_hash}{suffix}"
 
     def save(self, *, doc_id: str, content_hash: str, data: bytes, suffix: str) -> None:
@@ -43,7 +44,8 @@ class FileStorage:
             return
         path = self._path(doc_id, content_hash, suffix)
         path.parent.mkdir(parents=True, exist_ok=True)
-        assert self._fernet is not None
+        if self._fernet is None:
+            return
         path.write_bytes(self._fernet.encrypt(data))
 
     def load(self, *, doc_id: str, content_hash: str, suffix: str) -> bytes | None:
@@ -53,7 +55,8 @@ class FileStorage:
         path = self._path(doc_id, content_hash, suffix)
         if not path.exists():
             return None
-        assert self._fernet is not None
+        if self._fernet is None:
+            return None
         try:
             return self._fernet.decrypt(path.read_bytes())
         except InvalidToken:
