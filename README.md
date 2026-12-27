@@ -61,47 +61,13 @@ them explicitly.
 | Tokens & scopes | `ragmoss login` by password; token capabilities are checkboxes: create spaces, upload, read, delete, share, accept |
 | Admin | `RAG_ADMIN_TOKEN` at startup: account management only, no data access |
 
-## Quick start
-
-Requirements: Docker, Qdrant ≥ 1.20, an embedding service
-(vLLM or TEI).
-
-Prebuilt images are published to GHCR on every release:
-`ghcr.io/ragmoss/ragmoss:latest` (or a pinned version such as
-`ghcr.io/ragmoss/ragmoss:0.1.0`). The compose file pulls the
-image by default — no local build needed:
-
-```bash
-cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
-docker compose up -d
-docker compose run --rm ragmoss users create alice --password-hash '<argon2-hash>'
-docker compose run --rm ragmoss login alice '<password>' --label pi
-```
-
-Configure pi (`~/.pi/agent/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "rag": {
-      "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
-
-Then ask the agent to store a fact and search for it. For a
-fresh install, an agent can also follow
-[`AGENT_SETUP.md`](AGENT_SETUP.md). The web UIs live on the same
-port: `/ui/` (user) and `/admin/` (admin).
-
 ## Documentation
 
 Full documentation is published at
 [ragmoss.github.io/ragmoss](https://ragmoss.github.io/ragmoss/) —
 with a version selector, so you can read the docs for any release:
 
+- [Quick start](docs/quick_start.md)
 - [Architecture](https://ragmoss.github.io/ragmoss/latest/architecture/) — data flow and isolation model
 - [Deployment](https://ragmoss.github.io/ragmoss/latest/deployment/) — local and BYO-Qdrant setups
 - [Tools](https://ragmoss.github.io/ragmoss/latest/tools/) — every MCP tool and its arguments
