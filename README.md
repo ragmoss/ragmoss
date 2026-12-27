@@ -68,8 +68,10 @@ Everything runs from one `docker-compose.yml`: Ollama
 with the Compose plugin. No local Ollama or Qdrant install
 needed — the compose file can start all three services.
 
-The compose file pulls the Ragmoss image from GHCR
-(`ghcr.io/ragmoss/ragmoss:latest`) and defaults to the Ollama
+Prebuilt images are published to GHCR on every release:
+`ghcr.io/ragmoss/ragmoss:latest` (or a pinned version such as
+`ghcr.io/ragmoss/ragmoss:0.1.0`). The compose file pulls the
+image by default — no local build needed. It defaults to the Ollama
 embedding provider with the `qwen3-embedding:0.6b` model
 (the Ollama tag for the project's `Qwen/Qwen3-Embedding-0.6B`
 default; 1024-dimensional vectors, matching the default
