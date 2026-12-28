@@ -84,7 +84,7 @@ def create_app(
         separated). Returns ``{doc_id, deduplicated, chunks}``.
         Example:
 
-        curl -X POST -H "Authorization: Bearer <token>" \
+        curl -X POST -H @${RAGMOSS_AUTH_HEADER_FILE:-$HOME/.config/ragmoss/auth_header} \
             -F "file=@paper.pdf" -F "space=ai_articles" \
             http://host:8765/upload
         """

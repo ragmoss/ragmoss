@@ -32,10 +32,13 @@ embedded, and indexed. Identical content is deduplicated; a second
 uploader becomes a co-owner.
 
 ```bash
-curl -X POST -H "Authorization: Bearer <token>" \
-  -F "file=@paper.pdf" -F "space=ai_articles" \
-  http://host:8765/upload
+scripts/upload.sh paper.pdf ai_articles
 ```
+
+`scripts/upload.sh` is a human-only convenience wrapper: it takes the file
+and space as arguments (plus an optional third argument, the title) and
+reads the header from `$HOME/.config/ragmoss/auth_header`. How to set
+that file up is described in [Authentication](authentication.md).
 
 Fields: `file` (required), `space` (required), plus optional `title`,
 `source`, `tags` (comma-separated). Returns `{doc_id, deduplicated,

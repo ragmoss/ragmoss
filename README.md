@@ -85,11 +85,17 @@ Configure pi (`~/.pi/agent/mcp.json`):
   "mcpServers": {
     "rag": {
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
+      "headers": {
+        "Authorization": "!sed -n 's/^Authorization: //p' ${RAGMOSS_AUTH_HEADER_FILE:-$HOME/.config/ragmoss/auth_header}"
+      }
     }
   }
 }
 ```
+
+Pi reads the token from `$HOME/.config/ragmoss/auth_header` (single
+source of truth); see [Authentication](docs/authentication.md) for
+how to set that file up and for other agents.
 
 Then ask the agent to store a fact and search for it. For a
 fresh install, an agent can also follow
