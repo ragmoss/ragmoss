@@ -182,7 +182,7 @@ def build_settings(overrides: dict[str, Any] | None = None) -> Settings:
     This is the only place the .env file is loaded, so Settings() in
     tests and other callers never picks up a developer's local .env.
     """
-    return Settings(
+    return Settings(  # type: ignore[call-arg]  # _env_file is a BaseSettings init kwarg, not a model field
         _env_file=".env",
         **{k: v for k, v in (overrides or {}).items() if v is not None},
     )
