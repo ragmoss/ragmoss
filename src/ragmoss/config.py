@@ -2,7 +2,10 @@
 
 Single source of truth: pydantic-settings. Precedence is
 explicit CLI flag > environment > .env (local development only) >
-default. Secrets are only ever read from the environment.
+default. The .env file is loaded only through build_settings (the
+CLI entry point); plain Settings() reads the environment only.
+Empty values in the environment or .env are treated as unset.
+Secrets are only ever read from the environment.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Settings."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True)
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
@@ -174,5 +177,12 @@ class Settings(BaseSettings):
 
 
 def build_settings(overrides: dict[str, Any] | None = None) -> Settings:
-    """Build settings, letting explicit CLI values win over the environment."""
-    return Settings(**{k: v for k, v in (overrides or {}).items() if v is not None})
+    """Build settings, letting explicit CLI values win over the environment.
+
+    This is the only place the .env file is loaded, so Settings() in
+    tests and other callers never picks up a developer's local .env.
+    """
+    return Settings(
+        _env_file=".env",
+        **{k: v for k, v in (overrides or {}).items() if v is not None},
+    )
