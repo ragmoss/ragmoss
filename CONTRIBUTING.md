@@ -34,30 +34,33 @@ the next release.
 
 ### Releasing
 
-1. Cut `release/<version>` from `develop` when the next batch is ready.
-   The version is decided at this point from the commits since the
-   last tag: any `feat:` → minor bump, only `fix:` → patch bump,
-   `!` / `BREAKING CHANGE` → major bump.
-2. Freeze the branch: only bugfixes, documentation and the version
-   bump (`pyproject.toml`, `uv.lock`). No new features.
-3. When CI is green, merge `release/<version>` into `main` (merge
-   commit), tag the merge commit `v<version>`, then merge the branch
-   back into `develop` and delete it.
-4. The `v*` tag triggers the Docker image build (GHCR) and the
-   versioned docs deployment. Never publish `:latest` or a versioned
-   tag from `develop` or a feature branch.
-
-There is no release-please: version bumps are manual commits in the
-`release/*` branch, and the GitHub Release page is created manually
-for the new tag. The Docker image to GHCR and the docs deployment are
-still automatic — they are triggered by the `v*` tag itself, not by
-any versioning tool.
+1. Cut `release/<next>` from `develop` when the next batch is ready.
+   The name is only a placeholder (e.g. `release/next` or
+   `release/0.4.0`): the final version is decided by release-please
+   after the merge into `main`, not when the branch is cut.
+2. Freeze the branch: only bugfixes, documentation and tests.
+   No new features, and no version bump — release-please does it.
+3. When CI is green, merge `release/<next>` into `main` (merge
+   commit, never squash), then merge the branch back into `develop`
+   and delete it.
+4. release-please runs on `main`: it computes the next version
+   from the conventional commits since the last tag (`feat:` →
+   minor, only `fix:` → patch, `!` / `BREAKING CHANGE` → major),
+   opens a release PR bumping `pyproject.toml` and `uv.lock` and
+   updating `CHANGELOG.md`, auto-merges it and creates the GitHub
+   Release and the `vX.Y.Z` tag. The tag then triggers the Docker
+   image build (GHCR) and the versioned docs deployment. Never
+   publish `:latest` or a versioned tag from `develop` or a feature
+   branch.
 
 ### Hotfixes
 
 1. Branch `hotfix/<short-name>` from `main` (the last release tag).
-2. Fix, then merge into `main` (merge commit), tag `v<version>`
-   (patch bump), then merge into `develop` and delete the branch.
+2. Fix, then merge into `main` (merge commit). release-please bumps
+   the patch version and creates the tag; GHCR and docs fire on the
+   tag.
+3. Merge `main` back into `develop` to sync the fix and the bumped
+   version, then delete the hotfix branch.
 
 ## Commit messages
 
