@@ -31,12 +31,9 @@ the next release.
 2. Open a pull request into `develop`; CI must pass.
 3. Merge with a merge commit (not squash), so the individual
    conventional commits (`fix:`, `feat:`) stay visible in history.
-4. `develop` may stay unprotected for truly trivial fixes (a typo in
-   docs, a one-line change): a direct push is acceptable there, with
-   a conventional commit message and green CI. Anything touching
-   `src/` or workflows goes through a pull request. `main` is never
-   pushed to directly — only merges from `release/*`/`hotfix/*` and
-   the release-please PR land there.
+4. No direct pushes anywhere: every change, however small, goes
+   through a pull request. `main` receives only merges from
+   `release/*`/`hotfix/*` and the release-please PR.
 
 ### Releasing
 
@@ -73,6 +70,7 @@ the next release.
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push to `main`, `develop`, `release/*`, `hotfix/*`; all pull requests | ruff, mypy, pytest, bandit |
+| `commitlint.yml` | all pull requests | Enforces Conventional Commits on every commit in the PR (merge commits exempt) |
 | `release-please.yml` | push to `main` only | Computes the next version from conventional commits since the last tag, opens a release PR (version bump in `pyproject.toml`/`uv.lock`, `CHANGELOG.md`), auto-merges it and creates the GitHub Release + `vX.Y.Z` tag |
 | `docker.yml` | `v*` tags only | Builds and pushes `ghcr.io/ragmoss/ragmoss:<tag>` and `:latest` |
 | `docs.yml` | `v*` tags only | Deploys the versioned docs with `mike` |
@@ -95,7 +93,9 @@ there is no `feat:`/`fix:` to release.
 ## Commit messages
 
 Commit messages follow Conventional Commits: `type(scope): description`
-(lowercase type, imperative description). Valid types:
+(lowercase type, imperative description). This is enforced in CI
+(`commitlint.yml`, config in `.commitlintrc.json`) on every pull
+request, so a non-conventional commit blocks the merge. Valid types:
 
 | Type | Meaning | Version bump |
 |---|---|---|
