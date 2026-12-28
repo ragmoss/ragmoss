@@ -79,7 +79,6 @@ the next release.
 
 Nothing is published from `develop` or feature branches: only a
 `v*` tag, created by release-please on `main`, releases anything.
-`docker.yml` needs a `GHCR_PAT` secret in the repository settings.
 Release-PR auto-merge requires "Allow auto-merge" enabled in the
 repository settings.
 
@@ -87,9 +86,11 @@ The tag appears only when the release-please PR merges into `main`.
 If CI is red, auto-merge simply waits — no tag, no GHCR publish.
 Fix the cause (in `develop` or via a hotfix), let CI go green, and
 the auto-merge finishes the release. Never merge a red release PR
-by hand. If the commits since the last tag are only `ci:`/`docs:`/
-`chore:`, release-please opens no release PR at all — that is normal,
-there is no version bump to make.
+by hand. If the commits since the last tag are only `ci:`/`docs:`/`chore:`,
+release-please opens no release PR and creates no tag — that is
+normal, there is no version bump to make. The `release/*` branch
+still merges into `main` as usual; nothing is published, because
+there is no `feat:`/`fix:` to release.
 
 ## Commit messages
 
