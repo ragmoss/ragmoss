@@ -31,6 +31,12 @@ the next release.
 2. Open a pull request into `develop`; CI must pass.
 3. Merge with a merge commit (not squash), so the individual
    conventional commits (`fix:`, `feat:`) stay visible in history.
+4. `develop` may stay unprotected for truly trivial fixes (a typo in
+   docs, a one-line change): a direct push is acceptable there, with
+   a conventional commit message and green CI. Anything touching
+   `src/` or workflows goes through a pull request. `main` is never
+   pushed to directly — only merges from `release/*`/`hotfix/*` and
+   the release-please PR land there.
 
 ### Releasing
 
@@ -72,9 +78,18 @@ the next release.
 | `docs.yml` | `v*` tags only | Deploys the versioned docs with `mike` |
 
 Nothing is published from `develop` or feature branches: only a
-`v*` tag (created by release-please on `main` releases anything.
+`v*` tag, created by release-please on `main`, releases anything.
+`docker.yml` needs a `GHCR_PAT` secret in the repository settings.
 Release-PR auto-merge requires "Allow auto-merge" enabled in the
 repository settings.
+
+The tag appears only when the release-please PR merges into `main`.
+If CI is red, auto-merge simply waits — no tag, no GHCR publish.
+Fix the cause (in `develop` or via a hotfix), let CI go green, and
+the auto-merge finishes the release. Never merge a red release PR
+by hand. If the commits since the last tag are only `ci:`/`docs:`/
+`chore:`, release-please opens no release PR at all — that is normal,
+there is no version bump to make.
 
 ## Commit messages
 
