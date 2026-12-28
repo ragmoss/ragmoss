@@ -75,21 +75,40 @@ image by default — no local build needed:
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
 docker compose run --rm ragmoss users create alice --password-hash '<argon2-hash>'
-docker compose run --rm ragmoss login alice '<password>' --label pi
+docker compose run --rm ragmoss login alice --label pi
 ```
 
-Configure pi (`~/.pi/agent/mcp.json`):
+`login` prompts for the password (no echo) on a TTY, or reads one line
+from stdin when piped. It prints the token once; save it to a host-side
+token file (not in the repo):
+
+```bash
+mkdir -p ~/.config/ragmoss
+printf '__REPLACE_WITH_TOKEN__\n' > ~/.config/ragmoss/token
+# replace the placeholder line with the printed token, then:
+chmod 600 ~/.config/ragmoss/token
+```
+
+Configure pi (`~/.pi/agent/mcp.json`) to read that file at connect
+time instead of pasting the token into the config:
 
 ```json
 {
   "mcpServers": {
     "rag": {
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
+      "headers": { "Authorization": "!printf 'Bearer %s' \"$(cat \"$HOME/.config/ragmoss/token\")\"" }
     }
   }
 }
 ```
+
+After rotating the token, reconnect pi (`/mcp reconnect rag`) so it
+re-reads the token file.
+
+To upload files, use `scripts/upload.sh <file> <space> [title]` — it
+reads the token from `~/.config/ragmoss/token` (override with
+`RAGMOSS_TOKEN_FILE` / `RAGMOSS_URL`).
 
 Then ask the agent to store a fact and search for it. For a
 fresh install, an agent can also follow

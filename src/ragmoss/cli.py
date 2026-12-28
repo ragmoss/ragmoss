@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import logging
 import sys
 from pathlib import Path
@@ -150,19 +151,48 @@ def _serve(args: argparse.Namespace) -> int:
         db.close()
 
 
+def _read_password() -> str | None:
+    """Read a password without echoing it on a TTY, else one stdin line.
+
+    On a TTY, ``getpass.getpass`` disables echo and reads from ``/dev/tty``.
+    When stdin is piped, read exactly one line and strip only the trailing
+    newline, so passwords with leading/trailing spaces are preserved.
+    Return ``None`` for a missing/empty line.
+    """
+    if sys.stdin.isatty():
+        try:
+            password = getpass.getpass("Password: ")
+        except EOFError:
+            return None
+        return password or None
+    line = sys.stdin.readline()
+    if not line:
+        return None
+    if line.endswith("\r\n"):
+        line = line[:-2]
+    elif line.endswith(("\n", "\r")):
+        line = line[:-1]
+    return line or None
+
+
 def _cmd_users(args: argparse.Namespace) -> int:
     """Cmd Users."""
+    if args.action == "create":
+        password_hash = getattr(args, "password_hash", None)
+        if password_hash is None:
+            from ragmoss.passwords import hash_password
+
+            password = _read_password()
+            if password is None:
+                print(
+                    "Password required: enter it at the prompt or pipe one line on stdin",
+                    file=sys.stderr,
+                )
+                return 1
+            password_hash = hash_password(password)
     db = _open_db(build_settings())
     try:
         if args.action == "create":
-            from ragmoss.passwords import hash_password
-
-            password_hash = getattr(args, "password_hash", None)
-            if password_hash and getattr(args, "password", None):
-                print("Pass either --password-hash or --password, not both", file=sys.stderr)
-                return 1
-            if getattr(args, "password", None):
-                password_hash = hash_password(args.password)
             user = db.create_user(args.username, password_hash=password_hash)
             print(f"Created user {user.username} (id={user.id})")
         elif args.action in {"disable", "enable"}:
@@ -273,6 +303,13 @@ def _cmd_login(args: argparse.Namespace) -> int:
     """Cmd Login."""
     from ragmoss.passwords import verify_password
 
+    password = _read_password()
+    if password is None:
+        print(
+            "Password required: enter it at the prompt or pipe one line on stdin",
+            file=sys.stderr,
+        )
+        return 1
     db = _open_db(build_settings())
     try:
         user = db.get_user_by_username(args.username)
@@ -280,7 +317,7 @@ def _cmd_login(args: argparse.Namespace) -> int:
             user is None
             or user.status != "active"
             or not user.password_hash
-            or not verify_password(args.password, user.password_hash)
+            or not verify_password(password, user.password_hash)
         ):
             print("Invalid credentials", file=sys.stderr)
             return 1
@@ -316,10 +353,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     users = sub.add_parser("users")
     user_sub = users.add_subparsers(dest="action", required=True)
-    create = user_sub.add_parser("create")
+    # allow_abbrev=False: --password must not prefix-match --password-hash.
+    create = user_sub.add_parser("create", allow_abbrev=False)
     create.add_argument("username")
-    create.add_argument("--password-hash", default=None, help="Argon2 hash, set once at creation")
-    create.add_argument("--password", default=None, help="Bootstrap only: hashed immediately")
+    create.add_argument(
+        "--password-hash",
+        default=None,
+        help="Argon2 hash, set once at creation. Without it the password is "
+        "prompted on a TTY or read from stdin.",
+    )
     create.set_defaults(func=_cmd_users)
     delete = user_sub.add_parser("delete")
     delete.add_argument("username")
@@ -363,9 +405,10 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--tags", default=None, help="Comma-separated tags")
     ingest.set_defaults(func=_cmd_ingest)
 
-    login = sub.add_parser("login", help="Log in by password and print a token once")
+    login = sub.add_parser(
+        "login", help="Log in by password (prompt, or one line on stdin) and print a token once"
+    )
     login.add_argument("username")
-    login.add_argument("password")
     login.add_argument("--label", default=None)
     login.add_argument("--scopes", default=None, help="Comma-separated scopes")
     login.set_defaults(func=_cmd_login)

@@ -32,14 +32,14 @@ embedded, and indexed. Identical content is deduplicated; a second
 uploader becomes a co-owner.
 
 ```bash
-curl -X POST -H "Authorization: Bearer <token>" \
-  -F "file=@paper.pdf" -F "space=ai_articles" \
-  http://host:8765/upload
+scripts/upload.sh paper.pdf ai_articles [title]
 ```
 
-Fields: `file` (required), `space` (required), plus optional `title`,
-`source`, `tags` (comma-separated). Returns `{doc_id, deduplicated,
-chunks}`.
+The script reads the token from `~/.config/ragmoss/token` (override
+with `RAGMOSS_TOKEN_FILE`; base URL with `RAGMOSS_URL`) and covers
+`file`, `space`, and `title`. Returns `{doc_id, deduplicated,
+chunks}`. The endpoint also accepts optional `source` and `tags`
+(comma-separated) fields, which the script does not send.
 
 ### `rag_search`
 
