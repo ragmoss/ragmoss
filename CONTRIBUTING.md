@@ -62,6 +62,20 @@ the next release.
 3. Merge `main` back into `develop` to sync the fix and the bumped
    version, then delete the hotfix branch.
 
+### CI/CD
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | push to `main`, `develop`, `release/*`, `hotfix/*`; all pull requests | ruff, mypy, pytest, bandit |
+| `release-please.yml` | push to `main` only | Computes the next version from conventional commits since the last tag, opens a release PR (version bump in `pyproject.toml`/`uv.lock`, `CHANGELOG.md`), auto-merges it and creates the GitHub Release + `vX.Y.Z` tag |
+| `docker.yml` | `v*` tags only | Builds and pushes `ghcr.io/ragmoss/ragmoss:<tag>` and `:latest` |
+| `docs.yml` | `v*` tags only | Deploys the versioned docs with `mike` |
+
+Nothing is published from `develop` or feature branches: only a
+`v*` tag (created by release-please on `main` releases anything.
+Release-PR auto-merge requires "Allow auto-merge" enabled in the
+repository settings.
+
 ## Commit messages
 
 Commit messages follow Conventional Commits: `type(scope): description`

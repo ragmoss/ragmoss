@@ -1,6 +1,6 @@
 name: Docs (versioned, via mike)
-# Runs on the v* tag created on main when a release/* or hotfix/* branch
-# is merged, so docs are only ever deployed for released versions.
+# Runs on the v* tag created by release-please after its release PR
+# merges on main, so docs are only ever deployed for released versions.
 on:
   push:
     tags: ["v*"]
