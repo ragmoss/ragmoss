@@ -21,7 +21,10 @@ If anything is unclear from the context, ask the user:
 ## 2. Safety
 
 - Never commit `.env` or print API keys / tokens in chat or logs.
-- Show a token exactly once, right after issuing it.
+- Show a token exactly once, right after issuing it, and save it to the
+  host-side token file `~/.config/ragmoss/token` (mode `600`, outside the
+  repo), replacing the `__REPLACE_WITH_TOKEN__` placeholder. Never put the
+  token in `mcp.json` or a curl command.
 - Stop if Qdrant or the embedding service is unreachable, or if
   Qdrant is older than 1.20: report what is wrong and what is needed.
 
@@ -35,22 +38,28 @@ If anything is unclear from the context, ask the user:
 5. Provision the collection: `docker compose run --rm ragmoss qdrant init`.
 6. Create users with a password hash:
    `docker compose run --rm ragmoss users create <name> --password-hash '<hash>'`.
-7. Log in and issue a token:
-   `docker compose run --rm ragmoss login <name> '<password>' --label pi`.
-8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and
-   `Authorization: Bearer <token>`.
+7. Log in and issue a token (password prompt on a TTY, or one line on
+   stdin when piped):
+   `docker compose run --rm ragmoss login <name> --label pi`.
+   Save the printed token to `~/.config/ragmoss/token`, replacing the
+   `__REPLACE_WITH_TOKEN__` placeholder, and `chmod 600` the file.
+8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and a
+   `!printf 'Bearer %s' "$(cat "$HOME/.config/ragmoss/token")"` header
+   so pi reads the token file at connect time. Reconnect pi after
+   rotating the token.
 9. Smoke test: store a document with `rag_store`, search it with
    `rag_search`, and confirm another user cannot see it.
 
 ## 3b. Uploading files (daily use)
 
-Upload files with the HTTP endpoint, not through the MCP tools:
+Upload files with `scripts/upload.sh`, not through the MCP tools:
 
 ```bash
-curl -X POST -H "Authorization: Bearer <token>" \
-  -F "file=@paper.pdf" -F "space=ai_articles" \
-  http://host:8765/upload
+scripts/upload.sh paper.pdf ai_articles
 ```
+
+The script reads the token from `~/.config/ragmoss/token` (override
+with `RAGMOSS_TOKEN_FILE`; base URL with `RAGMOSS_URL`).
 
 It returns `{doc_id, deduplicated, chunks}`. There is no MCP
 file-upload tool by design: files must not pass through the agent's

@@ -47,11 +47,11 @@ Secrets are environment-only and are never accepted as CLI flags.
 | Command | What it does |
 |---|---|
 | `ragmoss serve` | Start the MCP server (default when no subcommand is given). |
-| `ragmoss users create <username> [--password-hash] [--password]` | Create a user. Password hash is set only here, once. |
+| `ragmoss users create <username> [--password-hash]` | Create a user. Without `--password-hash` the password is prompted on a TTY or read from stdin; the hash is set only here, once. |
 | `ragmoss users list` | List users. |
 | `ragmoss users disable <username>` / `enable` | Block or unblock a user (all tokens stop working while disabled). |
 | `ragmoss users delete <username> [--keep-documents]` | Delete a user; by default sole-owner documents are deleted. |
-| `ragmoss login <username> <password> [--label] [--scopes]` | Log in by password and print a token once. |
+| `ragmoss login <username> [--label] [--scopes]` | Log in by password (prompt on a TTY, or one line on stdin) and print a token once. |
 | `ragmoss tokens issue <username> [--label] [--expires-days] [--scopes]` | Issue a token, shown once. |
 | `ragmoss tokens revoke <id>` | Revoke a token by id. |
 | `ragmoss tokens list` | List tokens (never the secret itself). |

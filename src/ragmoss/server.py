@@ -31,10 +31,10 @@ INSTRUCTIONS = (
     "stored knowledge, and save important facts with rag_store. "
     "Use the space argument to scope searches to a category. "
     "To upload a FILE (PDF, .txt, .md, .docx, .odt, .html, .epub), use "
-    "the HTTP endpoint POST /upload on the same host/port: one multipart "
-    "request with fields file and space, header Authorization: Bearer "
-    "<token> — the file never passes through your context. There is no "
-    "MCP file-upload tool by design."
+    "scripts/upload.sh <file> <space> [title] — it posts to the HTTP "
+    "endpoint POST /upload on the same host/port, taking the token from "
+    "~/.config/ragmoss/token — the file never passes through your "
+    "context. There is no MCP file-upload tool by design."
 )
 
 
@@ -84,9 +84,7 @@ def create_app(
         separated). Returns ``{doc_id, deduplicated, chunks}``.
         Example:
 
-        curl -X POST -H "Authorization: Bearer <token>" \
-            -F "file=@paper.pdf" -F "space=ai_articles" \
-            http://host:8765/upload
+        scripts/upload.sh paper.pdf ai_articles
         """
         from starlette.requests import Request
 
