@@ -55,17 +55,18 @@ def _run(script_args: list[str], env: dict[str, str]) -> subprocess.CompletedPro
     )
 
 
-def _env(stub_url: str, token_file: Path | None, home: Path | None = None) -> dict[str, str]:
+def _env(stub_url: str, header_file: Path | None, home: Path | None = None) -> dict[str, str]:
     env = {**os.environ, "RAGMOSS_URL": stub_url}
     env.pop("RAGMOSS_TOKEN_FILE", None)
-    if token_file is not None:
-        env["RAGMOSS_TOKEN_FILE"] = str(token_file)
+    env.pop("RAGMOSS_TOKEN_HEADER_FILE", None)
+    if header_file is not None:
+        env["RAGMOSS_TOKEN_HEADER_FILE"] = str(header_file)
     if home is not None:
         env["HOME"] = str(home)
     return env
 
 
-def _write_token(path: Path, content: str) -> Path:
+def _write_header(path: Path, content: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content)
     return path
@@ -77,12 +78,16 @@ def _upload_file(tmp_path: Path) -> Path:
     return upload
 
 
-def test_upload_sends_token_from_file_and_no_title(
+def _valid_header() -> str:
+    return f"Authorization: Bearer {TOKEN}\n"
+
+
+def test_upload_sends_token_from_header_file_and_no_title(
     stub_url: str, tmp_path: Path
 ) -> None:
     upload = _upload_file(tmp_path)
-    token_file = _write_token(tmp_path / "token", TOKEN + "\n")
-    result = _run([str(upload), "notes"], _env(stub_url, token_file))
+    header_file = _write_header(tmp_path / "token_header", _valid_header())
+    result = _run([str(upload), "notes"], _env(stub_url, header_file))
     assert result.returncode == 0, result.stderr
     assert "doc1" in result.stdout
     assert TOKEN not in result.stdout and TOKEN not in result.stderr
@@ -100,15 +105,15 @@ def test_upload_sends_token_from_file_and_no_title(
 
 def test_upload_includes_title_when_given(stub_url: str, tmp_path: Path) -> None:
     upload = _upload_file(tmp_path)
-    token_file = _write_token(tmp_path / "token", TOKEN + "\n")
-    result = _run([str(upload), "notes", "My Title"], _env(stub_url, token_file))
+    header_file = _write_header(tmp_path / "token_header", _valid_header())
+    result = _run([str(upload), "notes", "My Title"], _env(stub_url, header_file))
     assert result.returncode == 0, result.stderr
     assert b"My Title" in _StubHandler.requests[0]["body"]
 
 
-def test_upload_uses_default_home_token_path(stub_url: str, tmp_path: Path) -> None:
+def test_upload_uses_default_home_token_header_path(stub_url: str, tmp_path: Path) -> None:
     home = tmp_path / "home"
-    _write_token(home / ".config" / "ragmoss" / "token", TOKEN + "\n")
+    _write_header(home / ".config" / "ragmoss" / "token_header", _valid_header())
     upload = _upload_file(tmp_path)
     result = _run([str(upload), "notes"], _env(stub_url, None, home=home))
     assert result.returncode == 0, result.stderr
@@ -117,21 +122,43 @@ def test_upload_uses_default_home_token_path(stub_url: str, tmp_path: Path) -> N
 
 @pytest.mark.parametrize(
     "content",
-    ["", "   \n", TOKEN + "\n" + TOKEN + "\n", "__REPLACE_WITH_TOKEN__\n"],
-    ids=["empty", "whitespace-only", "multi-line", "placeholder"],
+    [
+        "",
+        "   \n",
+        f"Authorization: Bearer {TOKEN}\nAuthorization: Bearer {TOKEN}\n",
+        TOKEN + "\n",
+        "Authorization: Basic abc123\n",
+        "Authorization: Bearer \n",
+        "Authorization: Bearer <your_token_here>\n",
+        "__REPLACE_WITH_TOKEN__\n",
+        f'Authorization: Bearer {TOKEN}"x\n',
+        f"Authorization: Bearer {TOKEN}\\x\n",
+    ],
+    ids=[
+        "empty",
+        "whitespace-only",
+        "multi-line",
+        "bare-token",
+        "wrong-scheme",
+        "empty-value",
+        "placeholder",
+        "bare-placeholder",
+        "quote",
+        "backslash",
+    ],
 )
-def test_upload_rejects_bad_token_files(
+def test_upload_rejects_bad_header_files(
     stub_url: str, tmp_path: Path, content: str
 ) -> None:
     upload = _upload_file(tmp_path)
-    token_file = _write_token(tmp_path / "token", content)
-    result = _run([str(upload), "notes"], _env(stub_url, token_file))
+    header_file = _write_header(tmp_path / "token_header", content)
+    result = _run([str(upload), "notes"], _env(stub_url, header_file))
     assert result.returncode != 0
     assert _StubHandler.requests == []
     assert TOKEN not in result.stdout and TOKEN not in result.stderr
 
 
-def test_upload_missing_token_file_exits_without_request(
+def test_upload_missing_header_file_exits_without_request(
     stub_url: str, tmp_path: Path
 ) -> None:
     upload = _upload_file(tmp_path)
@@ -144,16 +171,16 @@ def test_upload_missing_token_file_exits_without_request(
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can read chmod-000 files")
-def test_upload_unreadable_token_file_exits_without_request(
+def test_upload_unreadable_header_file_exits_without_request(
     stub_url: str, tmp_path: Path
 ) -> None:
     upload = _upload_file(tmp_path)
-    token_file = _write_token(tmp_path / "token", TOKEN + "\n")
-    token_file.chmod(0o000)
+    header_file = _write_header(tmp_path / "token_header", _valid_header())
+    header_file.chmod(0o000)
     try:
-        result = _run([str(upload), "notes"], _env(stub_url, token_file))
+        result = _run([str(upload), "notes"], _env(stub_url, header_file))
     finally:
-        token_file.chmod(0o600)
+        header_file.chmod(0o600)
     assert result.returncode != 0
     assert _StubHandler.requests == []
 
@@ -162,8 +189,8 @@ def test_upload_unreadable_token_file_exits_without_request(
 def test_upload_usage_errors_exit_without_request(
     stub_url: str, tmp_path: Path, args: list[str]
 ) -> None:
-    token_file = _write_token(tmp_path / "token", TOKEN + "\n")
-    result = _run(args, _env(stub_url, token_file))
+    header_file = _write_header(tmp_path / "token_header", _valid_header())
+    result = _run(args, _env(stub_url, header_file))
     assert result.returncode != 0
     assert _StubHandler.requests == []
 
@@ -171,14 +198,16 @@ def test_upload_usage_errors_exit_without_request(
 def test_upload_missing_file_exits_without_request(
     stub_url: str, tmp_path: Path
 ) -> None:
-    token_file = _write_token(tmp_path / "token", TOKEN + "\n")
-    result = _run([str(tmp_path / "nope.md"), "notes"], _env(stub_url, token_file))
+    header_file = _write_header(tmp_path / "token_header", _valid_header())
+    result = _run([str(tmp_path / "nope.md"), "notes"], _env(stub_url, header_file))
     assert result.returncode != 0
     assert _StubHandler.requests == []
 
 
-def test_upload_script_uses_curl_config_not_header_argv() -> None:
+def test_upload_script_uses_header_file_not_header_argv() -> None:
     text = SCRIPT.read_text()
-    assert "curl --config -" in text
-    assert "-H" not in text
+    assert "curl -H @" in text
+    assert "curl --config" not in text
+    assert '-H "' not in text
+    assert "RAGMOSS_TOKEN_HEADER_FILE" in text
     assert os.access(SCRIPT, os.X_OK)

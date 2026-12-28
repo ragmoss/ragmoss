@@ -30,11 +30,13 @@ INSTRUCTIONS = (
     "Search with rag_search before answering questions that may depend on "
     "stored knowledge, and save important facts with rag_store. "
     "Use the space argument to scope searches to a category. "
-    "To upload a FILE (PDF, .txt, .md, .docx, .odt, .html, .epub), use "
-    "scripts/upload.sh <file> <space> [title] — it posts to the HTTP "
-    "endpoint POST /upload on the same host/port, taking the token from "
-    "~/.config/ragmoss/token — the file never passes through your "
-    "context. There is no MCP file-upload tool by design."
+    "There is no MCP file-upload tool by design. To store a FILE (PDF, "
+    ".txt, .md, .docx, .odt, .html, .epub), ask the user to upload it from "
+    "their own machine with an HTTP POST /upload multipart request "
+    "(fields: file and space; optional title, source, tags; Bearer "
+    "authentication). Do not run shell commands, read token files, or "
+    "base64-encode or paste file contents through your context. Use "
+    "rag_store only for text the user supplies directly."
 )
 
 
@@ -78,13 +80,10 @@ def create_app(
     async def upload_file(request: Any) -> JSONResponse:
         """Upload a file as multipart/form-data (Bearer token required).
 
-        This is the preferred way to upload files: one command, no
-        base64, no chunking. Fields: ``file`` (the file), ``space``
-        (required), optional ``title``, ``source``, ``tags`` (comma-
-        separated). Returns ``{doc_id, deduplicated, chunks}``.
-        Example:
-
-        scripts/upload.sh paper.pdf ai_articles
+        This is the preferred way to upload files: one request, no
+        base64, no chunking. Multipart fields: ``file`` (the file),
+        ``space`` (required), optional ``title``, ``source``, ``tags``
+        (comma-separated). Returns ``{doc_id, deduplicated, chunks}``.
         """
         from starlette.requests import Request
 

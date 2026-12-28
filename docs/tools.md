@@ -31,15 +31,47 @@ context. The file is parsed (PDF keeps page numbers), chunked,
 embedded, and indexed. Identical content is deduplicated; a second
 uploader becomes a co-owner.
 
+The endpoint takes a multipart request with Bearer authentication.
+Fields: `file` (required), `space` (required), plus optional `title`,
+`source`, and `tags` (comma-separated). Returns `{doc_id,
+deduplicated, chunks}`.
+
+#### User only: uploading from your own machine
+
+The following are for a human user running on their own machine, not
+for remote agents: remote agents must not run the script or any
+curl — file uploads are a user-side action via the HTTP endpoint.
+
+Preferred: `scripts/upload.sh`, which reads the header from
+`~/.config/ragmoss/token_header` (override with
+`RAGMOSS_TOKEN_HEADER_FILE`; base URL with `RAGMOSS_URL`) and passes
+it to curl with `-H @` without putting the token in argv:
+
 ```bash
 scripts/upload.sh paper.pdf ai_articles [title]
 ```
 
-The script reads the token from `~/.config/ragmoss/token` (override
-with `RAGMOSS_TOKEN_FILE`; base URL with `RAGMOSS_URL`) and covers
-`file`, `space`, and `title`. Returns `{doc_id, deduplicated,
-chunks}`. The endpoint also accepts optional `source` and `tags`
-(comma-separated) fields, which the script does not send.
+The script covers `file`, `space`, and `title` only. For `source` /
+`tags`, use the raw curl form below, passing the header from a
+file with `-H @` instead of an inline header:
+
+```bash
+curl -H @$HOME/.config/ragmoss/token_header -X POST \
+  -F "file=@paper.pdf" -F "space=ai_articles" \
+  -F "title=..." -F "source=..." -F "tags=..." \
+  "$RAGMOSS_URL/upload"
+```
+
+Create `~/.config/ragmoss/token_header` (outside the repo) with a
+single line, then replace the placeholder with the token printed by
+`ragmoss login` and `chmod 600` the file:
+
+```bash
+mkdir -p ~/.config/ragmoss
+printf 'Authorization: Bearer <your_token_here>\n' > ~/.config/ragmoss/token_header
+# replace the placeholder line with the token printed by 'ragmoss login', then:
+chmod 600 ~/.config/ragmoss/token_header
+```
 
 ### `rag_search`
 

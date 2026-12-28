@@ -4,7 +4,7 @@ Reverse-chronological project news. Releases are generated from
 Conventional Commits; this page is for announcements, papers, and
 highlights that do not fit a changelog entry.
 
-## 2026-12-24 — File uploads via MCP
+## 2026-12-24 — File uploads via HTTP endpoint
 
 `ragmoss 0.2.0`: files (PDF, txt, md, docx, odt, html, epub) can be
 uploaded directly through the `POST /upload` HTTP endpoint — no

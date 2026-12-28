@@ -80,13 +80,13 @@ docker compose run --rm ragmoss login alice --label pi
 
 `login` prompts for the password (no echo) on a TTY, or reads one line
 from stdin when piped. It prints the token once; save it to a host-side
-token file (not in the repo):
+header file (not in the repo) with a single line:
 
 ```bash
 mkdir -p ~/.config/ragmoss
-printf '__REPLACE_WITH_TOKEN__\n' > ~/.config/ragmoss/token
-# replace the placeholder line with the printed token, then:
-chmod 600 ~/.config/ragmoss/token
+printf 'Authorization: Bearer <your_token_here>\n' > ~/.config/ragmoss/token_header
+# replace the placeholder line with the token printed by 'ragmoss login', then:
+chmod 600 ~/.config/ragmoss/token_header
 ```
 
 Configure pi (`~/.pi/agent/mcp.json`) to read that file at connect
@@ -97,18 +97,18 @@ time instead of pasting the token into the config:
   "mcpServers": {
     "rag": {
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "!printf 'Bearer %s' \"$(cat \"$HOME/.config/ragmoss/token\")\"" }
+      "headers": { "Authorization": "!sed 's/^Authorization: //' \"$HOME/.config/ragmoss/token_header\"" }
     }
   }
 }
 ```
 
 After rotating the token, reconnect pi (`/mcp reconnect rag`) so it
-re-reads the token file.
+re-reads the header file.
 
 To upload files, use `scripts/upload.sh <file> <space> [title]` — it
-reads the token from `~/.config/ragmoss/token` (override with
-`RAGMOSS_TOKEN_FILE` / `RAGMOSS_URL`).
+reads the header from `~/.config/ragmoss/token_header` (override with
+`RAGMOSS_TOKEN_HEADER_FILE` / `RAGMOSS_URL`).
 
 Then ask the agent to store a fact and search for it. For a
 fresh install, an agent can also follow
