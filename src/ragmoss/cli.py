@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import logging
 import sys
 from pathlib import Path
@@ -107,6 +108,29 @@ def _open_db(settings: Settings) -> Database:
     return Database(settings.db_path)
 
 
+def _read_stdin_line() -> str | None:
+    """Read a single line from stdin, or None on EOF or an empty line."""
+    line = sys.stdin.readline()
+    if not line:
+        return None
+    line = line.rstrip("\r\n")
+    return line if line else None
+
+
+def _prompt_secret(prompt: str) -> str | None:
+    """Prompt for a secret with echo disabled, or None on abort/empty input."""
+    try:
+        value = getpass.getpass(prompt)
+    except (EOFError, KeyboardInterrupt):
+        return None
+    return value if value else None
+
+
+def _password_input_error() -> int:
+    print("Password input aborted or empty", file=sys.stderr)
+    return 1
+
+
 def _serve(args: argparse.Namespace) -> int:
     """Serve."""
     settings = _settings_from_args(args)
@@ -157,12 +181,35 @@ def _cmd_users(args: argparse.Namespace) -> int:
         if args.action == "create":
             from ragmoss.passwords import hash_password
 
-            password_hash = getattr(args, "password_hash", None)
-            if password_hash and getattr(args, "password", None):
-                print("Pass either --password-hash or --password, not both", file=sys.stderr)
+            if getattr(args, "password_stdin", False) and getattr(
+                args, "password_hash_stdin", False
+            ):
+                print(
+                    "Pass either --password-stdin or --password-hash-stdin, not both",
+                    file=sys.stderr,
+                )
                 return 1
-            if getattr(args, "password", None):
-                password_hash = hash_password(args.password)
+            if getattr(args, "password_stdin", False):
+                password = _read_stdin_line()
+                if password is None:
+                    return _password_input_error()
+                password_hash = hash_password(password)
+            elif getattr(args, "password_hash_stdin", False):
+                stored_hash = _read_stdin_line()
+                if stored_hash is None:
+                    return _password_input_error()
+                password_hash = stored_hash
+            else:
+                password = _prompt_secret("Password: ")
+                if password is None:
+                    return _password_input_error()
+                confirm = _prompt_secret("Confirm password: ")
+                if confirm is None:
+                    return _password_input_error()
+                if password != confirm:
+                    print("Passwords do not match", file=sys.stderr)
+                    return 1
+                password_hash = hash_password(password)
             user = db.create_user(args.username, password_hash=password_hash)
             print(f"Created user {user.username} (id={user.id})")
         elif args.action in {"disable", "enable"}:
@@ -273,6 +320,12 @@ def _cmd_login(args: argparse.Namespace) -> int:
     """Cmd Login."""
     from ragmoss.passwords import verify_password
 
+    if getattr(args, "password_stdin", False):
+        password = _read_stdin_line()
+    else:
+        password = _prompt_secret("Password: ")
+    if password is None:
+        return _password_input_error()
     db = _open_db(build_settings())
     try:
         user = db.get_user_by_username(args.username)
@@ -280,7 +333,7 @@ def _cmd_login(args: argparse.Namespace) -> int:
             user is None
             or user.status != "active"
             or not user.password_hash
-            or not verify_password(args.password, user.password_hash)
+            or not verify_password(password, user.password_hash)
         ):
             print("Invalid credentials", file=sys.stderr)
             return 1
@@ -318,8 +371,16 @@ def build_parser() -> argparse.ArgumentParser:
     user_sub = users.add_subparsers(dest="action", required=True)
     create = user_sub.add_parser("create")
     create.add_argument("username")
-    create.add_argument("--password-hash", default=None, help="Argon2 hash, set once at creation")
-    create.add_argument("--password", default=None, help="Bootstrap only: hashed immediately")
+    create.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read the password as a single line from stdin instead of prompting",
+    )
+    create.add_argument(
+        "--password-hash-stdin",
+        action="store_true",
+        help="Read a precomputed Argon2 hash as a single line from stdin",
+    )
     create.set_defaults(func=_cmd_users)
     delete = user_sub.add_parser("delete")
     delete.add_argument("username")
@@ -365,7 +426,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     login = sub.add_parser("login", help="Log in by password and print a token once")
     login.add_argument("username")
-    login.add_argument("password")
+    login.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read the password as a single line from stdin instead of prompting",
+    )
     login.add_argument("--label", default=None)
     login.add_argument("--scopes", default=None, help="Comma-separated scopes")
     login.set_defaults(func=_cmd_login)
