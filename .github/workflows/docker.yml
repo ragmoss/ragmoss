@@ -1,4 +1,6 @@
 name: Docker image (GHCR)
+# Tags are created on main when a release/* or hotfix/* branch is merged.
+# This workflow only publishes already-released code.
 
 on:
   push:
