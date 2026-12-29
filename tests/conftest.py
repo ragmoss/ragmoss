@@ -1,4 +1,5 @@
 import hashlib
+import os
 import uuid
 from pathlib import Path
 
@@ -7,6 +8,38 @@ import pytest
 from ragmoss.config import Settings
 from ragmoss.db import Database
 from ragmoss.service import RagService
+
+# Plain-alias (non-prefixed) env vars that Settings reads, so a developer's
+# shell-exported values cannot leak into tests. Prefixed RAG_*, QDRANT_*,
+# and EMBEDDING_* keys are scrubbed by prefix below.
+_PLAIN_ALIAS_ENV_VARS = {
+    "HOST",
+    "PORT",
+    "LOG_LEVEL",
+    "COLLECTION",
+    "DB_PATH",
+    "ADMIN_TOKEN",
+    "TLS_CERT",
+    "TLS_KEY",
+    "FILE_STORAGE_DIR",
+    "STORAGE_KEY",
+    "SESSION_TTL_MINUTES",
+    "ADMIN_SESSION_TTL_MINUTES",
+    "CHUNK_CHARS",
+    "OVERLAP_CHARS",
+    "MAX_DOC_CHARS",
+    "MAX_DOC_BYTES",
+    "PREFETCH_LIMIT",
+    "SHARE_REQUEST_TTL_DAYS",
+}
+
+
+@pytest.fixture(autouse=True)
+def _scrub_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep shell-exported settings out of every test."""
+    for key in list(os.environ):
+        if key.startswith(("RAG_", "QDRANT_", "EMBEDDING_")) or key in _PLAIN_ALIAS_ENV_VARS:
+            monkeypatch.delenv(key, raising=False)
 
 
 class FakeEmbedding:
