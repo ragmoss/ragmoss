@@ -4,6 +4,15 @@ name: Docs (versioned, via mike)
 on:
   push:
     tags: ["v*"]
+  # release-please pushes the v* tag with GITHUB_TOKEN, which does not
+  # trigger push workflows, so release-please.yml dispatches this
+  # workflow explicitly after creating a release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to deploy docs for (e.g. v0.3.3)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -25,5 +34,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          version="${GITHUB_REF#refs/tags/v}"
+          tag="${{ inputs.tag || github.ref_name }}"
+          version="${tag#v}"
           uv run mike deploy --push --update-aliases "$version" latest
