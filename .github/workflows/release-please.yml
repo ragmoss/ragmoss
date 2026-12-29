@@ -27,7 +27,9 @@ jobs:
           PRS: ${{ steps.release.outputs.prs }}
         run: |
           for pr in $(echo "$PRS" | jq -r '.[].number'); do
-            gh pr merge --auto --squash "$pr"
+            # Merge commits only: the repository disallows squash
+            # merging, and CONTRIBUTING.md requires merge commits.
+            gh pr merge --auto --merge "$pr"
           done
       # Docker image publishing is handled by .github/workflows/docker.yml
       # (triggered by the v* tag this workflow creates).
