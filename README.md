@@ -74,8 +74,12 @@ image by default — no local build needed:
 ```bash
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
-docker compose run --rm ragmoss users create alice --password-hash '<argon2-hash>'
-docker compose run --rm ragmoss login alice '<password>' --label pi
+docker compose run --rm ragmoss users create alice   # prompts twice, hidden
+docker compose run --rm ragmoss login alice --label pi   # prompts, hidden
+# Non-interactive: read the password from stdin instead of prompting.
+# Source the secret from a variable, not a literal in the command line.
+printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss users create alice --password-stdin
+printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss login alice --password-stdin --label pi
 ```
 
 Configure pi (`~/.pi/agent/mcp.json`):
