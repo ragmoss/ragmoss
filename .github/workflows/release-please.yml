@@ -6,6 +6,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   release-please:
@@ -27,7 +28,18 @@ jobs:
           PRS: ${{ steps.release.outputs.prs }}
         run: |
           for pr in $(echo "$PRS" | jq -r '.[].number'); do
-            gh pr merge --auto --squash "$pr"
+            # Merge commits only: the repository disallows squash
+            # merging, and CONTRIBUTING.md requires merge commits.
+            gh pr merge --auto --merge "$pr"
           done
-      # Docker image publishing is handled by .github/workflows/docker.yml
-      # (triggered by the v* tag this workflow creates).
+      # The v* tag is pushed with GITHUB_TOKEN, which does not trigger
+      # push workflows, so dispatch docker.yml and docs.yml explicitly
+      # for the new tag instead of relying on the push trigger.
+      - name: Publish Docker image and docs for the new tag
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          gh workflow run docker.yml --ref "$TAG" -f tag="$TAG"
+          gh workflow run docs.yml --ref "$TAG" -f tag="$TAG"
