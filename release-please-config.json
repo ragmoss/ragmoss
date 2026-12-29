@@ -8,7 +8,7 @@
         {
           "path": "uv.lock",
           "type": "toml",
-          "jsonpath": "$.package[?(@.name=='ragmoss')].version"
+          "jsonpath": "$.package[?(@.name.value=='ragmoss')].version"
         }
       ]
     }
