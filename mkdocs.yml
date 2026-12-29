@@ -34,6 +34,7 @@ nav:
   - Guide:
       - Deployment: deployment.md
       - Tools: tools.md
+      - Authentication: authentication.md
       - Configuration: configuration.md
   - Reference:
       - Architecture: architecture.md

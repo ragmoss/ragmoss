@@ -33,12 +33,18 @@ If anything is unclear from the context, ask the user:
 3. Configure `.env` from `.env.example` (locally only).
 4. Start the service: `docker compose up -d` (or `docker run`).
 5. Provision the collection: `docker compose run --rm ragmoss qdrant init`.
-6. Create users with a password hash:
-   `docker compose run --rm ragmoss users create <name> --password-hash '<hash>'`.
-7. Log in and issue a token:
-   `docker compose run --rm ragmoss login <name> '<password>' --label pi`.
-8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL and
-   `Authorization: Bearer <token>`.
+6. Create a user. With a terminal, prompt for the password twice
+   (hidden): `docker compose run --rm ragmoss users create <name>`.
+   Non-interactively, read the password from stdin instead of prompting:
+   `printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss users create <name> --password-stdin`
+   (or a precomputed Argon2 hash with `--password-hash-stdin`).
+7. Log in and issue a token. With a terminal, prompt for the password
+   (hidden): `docker compose run --rm ragmoss login <name> --label pi`.
+   Non-interactively: `printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss login <name> --password-stdin --label pi`.
+8. Configure pi (`~/.pi/agent/mcp.json`) with the MCP URL, using the
+   `!command` form that reads `$HOME/.config/ragmoss/auth_header` as
+   the single source of truth — see
+   [`docs/authentication.md`](docs/authentication.md).
 9. Smoke test: store a document with `rag_store`, search it with
    `rag_search`, and confirm another user cannot see it.
 
@@ -47,10 +53,14 @@ If anything is unclear from the context, ask the user:
 Upload files with the HTTP endpoint, not through the MCP tools:
 
 ```bash
-curl -X POST -H "Authorization: Bearer <token>" \
-  -F "file=@paper.pdf" -F "space=ai_articles" \
-  http://host:8765/upload
+scripts/upload.sh paper.pdf ai_articles
 ```
+
+`scripts/upload.sh` is a human-only convenience wrapper (not for MCP):
+it takes the file and space as arguments (plus an optional third
+argument, the title) and reads the header from
+`$HOME/.config/ragmoss/auth_header`. How to set that file up is
+described in [`docs/authentication.md`](docs/authentication.md).
 
 It returns `{doc_id, deduplicated, chunks}`. There is no MCP
 file-upload tool by design: files must not pass through the agent's

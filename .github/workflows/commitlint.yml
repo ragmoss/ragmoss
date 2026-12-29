@@ -1,0 +1,28 @@
+name: Commitlint
+# Enforces Conventional Commits on every pull request. Merge commits
+# are exempt; all other commits must use a valid type (feat:, fix:,
+# build:, ci:, docs:, chore:, ...), see CONTRIBUTING.md.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Merge commits are exempt via the config-conventional
+      # `ignores` rule in .commitlintrc.json; the action has no
+      # ignoreMergeCommits input. The token defaults to
+      # ${{ github.token }}, so it is not passed explicitly.
+      - uses: wagoid/commitlint-github-action@v6
+        with:
+          configFile: .commitlintrc.json
+          failOnErrors: true
+          failOnWarnings: false

@@ -47,11 +47,11 @@ Secrets are environment-only and are never accepted as CLI flags.
 | Command | What it does |
 |---|---|
 | `ragmoss serve` | Start the MCP server (default when no subcommand is given). |
-| `ragmoss users create <username> [--password-hash] [--password]` | Create a user. Password hash is set only here, once. |
+| `ragmoss users create <username> [--password-stdin \| --password-hash-stdin]` | Create a user. Prompts for the password twice (hidden) by default; `--password-stdin` reads a plaintext password from stdin, `--password-hash-stdin` reads a precomputed Argon2 hash from stdin. Passwords are never accepted as command-line arguments. |
 | `ragmoss users list` | List users. |
 | `ragmoss users disable <username>` / `enable` | Block or unblock a user (all tokens stop working while disabled). |
 | `ragmoss users delete <username> [--keep-documents]` | Delete a user; by default sole-owner documents are deleted. |
-| `ragmoss login <username> <password> [--label] [--scopes]` | Log in by password and print a token once. |
+| `ragmoss login <username> [--password-stdin] [--label] [--scopes]` | Log in by password and print a token once. Prompts for the password (hidden) by default; `--password-stdin` reads it from stdin. Passwords are never accepted as command-line arguments. |
 | `ragmoss tokens issue <username> [--label] [--expires-days] [--scopes]` | Issue a token, shown once. |
 | `ragmoss tokens revoke <id>` | Revoke a token by id. |
 | `ragmoss tokens list` | List tokens (never the secret itself). |

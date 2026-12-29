@@ -1,4 +1,6 @@
 name: Docker image (GHCR)
+# The v* tag is created by release-please after its release PR merges
+# on main. This workflow only publishes already-released code.
 
 on:
   push:

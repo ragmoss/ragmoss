@@ -74,8 +74,12 @@ image by default — no local build needed:
 ```bash
 cp .env.example .env   # set QDRANT_URL and EMBEDDING_BASE_URL
 docker compose up -d
-docker compose run --rm ragmoss users create alice --password-hash '<argon2-hash>'
-docker compose run --rm ragmoss login alice '<password>' --label pi
+docker compose run --rm ragmoss users create alice   # prompts twice, hidden
+docker compose run --rm ragmoss login alice --label pi   # prompts, hidden
+# Non-interactive: read the password from stdin instead of prompting.
+# Source the secret from a variable, not a literal in the command line.
+printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss users create alice --password-stdin
+printf '%s\n' "$PASSWORD" | docker compose run --rm -T ragmoss login alice --password-stdin --label pi
 ```
 
 Configure pi (`~/.pi/agent/mcp.json`):
@@ -85,11 +89,17 @@ Configure pi (`~/.pi/agent/mcp.json`):
   "mcpServers": {
     "rag": {
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
+      "headers": {
+        "Authorization": "!sed -n 's/^Authorization: //p' ${RAGMOSS_AUTH_HEADER_FILE:-$HOME/.config/ragmoss/auth_header}"
+      }
     }
   }
 }
 ```
+
+Pi reads the token from `$HOME/.config/ragmoss/auth_header` (single
+source of truth); see [Authentication](docs/authentication.md) for
+how to set that file up and for other agents.
 
 Then ask the agent to store a fact and search for it. For a
 fresh install, an agent can also follow

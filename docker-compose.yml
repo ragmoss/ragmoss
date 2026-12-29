@@ -1,14 +1,26 @@
 services:
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    environment:
+      QDRANT__SERVICE__API_KEY: "${QDRANT_API_KEY:-}"
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    restart: unless-stopped
+
   ragmoss:
     image: ghcr.io/ragmoss/ragmoss:latest
     build: .
     command: serve --host 0.0.0.0 --port 8000
     environment:
-      QDRANT_URL: "${QDRANT_URL:?set QDRANT_URL}"
+      QDRANT_URL: "${QDRANT_URL:-http://qdrant:6333}"
       QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
+      QDRANT_AUTH_MODE: "${QDRANT_AUTH_MODE:-none}"
       EMBEDDING_BASE_URL: "${EMBEDDING_BASE_URL:?set EMBEDDING_BASE_URL}"
-      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
       EMBEDDING_API_KEY: "${EMBEDDING_API_KEY:-}"
+      EMBEDDING_DIM: "${EMBEDDING_DIM:-1024}"
       RAG_ADMIN_TOKEN: "${RAG_ADMIN_TOKEN:-}"
       RAG_DB_PATH: /data/rag.db
     ports:
@@ -16,8 +28,5 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - rag_data:/data
+      - ./data/rag:/data
     restart: unless-stopped
-
-volumes:
-  rag_data:
